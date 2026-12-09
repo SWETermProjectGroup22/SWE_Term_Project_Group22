@@ -32,6 +32,10 @@ public class RegistrationService {
 
     public Registration register(UUID eventId, String studentId) {
         eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        if (registrations.existsByEventIdAndStudentId(eventId, studentId)) {
+            throw new DomainException("DUPLICATE_REGISTRATION",
+                    "Student already has an entry for event " + eventId);
+        }
         Instant now = Instant.now(clock);
         return registrations.save(new Registration(eventId, studentId, RegistrationStatus.REGISTERED, now));
     }
