@@ -1,0 +1,33 @@
+package com.grup22.eventreg.service;
+
+import com.grup22.eventreg.domain.Event;
+import com.grup22.eventreg.domain.EventRepository;
+import com.grup22.eventreg.error.DomainException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/** Event operations. Validation rules (SR-1, SR-2) are added here test-first. */
+@Service
+@Transactional
+public class EventService {
+
+    private final EventRepository events;
+
+    public EventService(EventRepository events) {
+        this.events = events;
+    }
+
+    public Event createEvent(String title, int capacity, Instant registrationDeadline,
+                             Instant startTime, Instant endTime, String organizerId) {
+        return events.save(new Event(title, capacity, registrationDeadline, startTime, endTime, organizerId));
+    }
+
+    @Transactional(readOnly = true)
+    public Event getEvent(UUID eventId) {
+        return events.findById(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
+    }
+}
