@@ -1,6 +1,6 @@
 # ADR-001: Kanban as the primary method
 
-**Status:** Accepted (decided 6 Dec 2026; confirmed by the instructor on <DATE>, <CHANNEL>)
+**Status:** Accepted (decided 6 Dec 2026; confirmed by the instructor on 9 Dec 2026)
 
 ## Context
 
