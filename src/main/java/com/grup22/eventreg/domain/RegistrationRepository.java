@@ -1,0 +1,11 @@
+package com.grup22.eventreg.domain;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface RegistrationRepository extends JpaRepository<Registration, UUID> {
+
+    List<Registration> findByEventIdOrderByRequestedAtAsc(UUID eventId);
+}

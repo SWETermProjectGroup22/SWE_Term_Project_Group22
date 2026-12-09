@@ -1,0 +1,51 @@
+package com.grup22.eventreg.service;
+
+import com.grup22.eventreg.domain.Registration;
+import com.grup22.eventreg.domain.RegistrationRepository;
+import com.grup22.eventreg.domain.RegistrationStatus;
+import com.grup22.eventreg.error.DomainException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Registration operations without business rules. The rules are added here test-first:
+ * SR-3, SR-4, SR-5, SR-6 in register(); SR-7, SR-8 in cancel().
+ */
+@Service
+@Transactional
+public class RegistrationService {
+
+    private final EventService eventService;
+    private final RegistrationRepository registrations;
+    private final Clock clock;
+
+    public RegistrationService(EventService eventService, RegistrationRepository registrations, Clock clock) {
+        this.eventService = eventService;
+        this.registrations = registrations;
+        this.clock = clock;
+    }
+
+    public Registration register(UUID eventId, String studentId) {
+        eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        Instant now = Instant.now(clock);
+        return registrations.save(new Registration(eventId, studentId, RegistrationStatus.REGISTERED, now));
+    }
+
+    public Registration cancel(UUID registrationId) {
+        Registration registration = registrations.findById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        registration.cancel();
+        return registration;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Registration> listForEvent(UUID eventId) {
+        eventService.getEvent(eventId);
+        return registrations.findByEventIdOrderByRequestedAtAsc(eventId);
+    }
+}
