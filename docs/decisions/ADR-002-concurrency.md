@@ -1,0 +1,115 @@
+# ADR-002: Concurrency control for capacity, duplicates, waiting list and promotion
+
+**Status:** Proposed (10 Dec 2026, Melisa). To be decided by the team; the decision and its date are
+recorded here when accepted.
+
+**Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-6, SR-8, NFR-1.
+
+## Context
+
+The foundation (EVR-10) and the first TDD cycles check the rules in the service layer with
+"read, then write":
+
+- SR-3 (`register`): `existsByEventIdAndStudentId`, then `save`.
+- SR-4 (`register`): `countByEventIdAndStatus(REGISTERED)`, then `save`.
+- SR-6 (planned): the waiting-list position follows request order (`requested_at`).
+- SR-8 (planned): cancelling a Registered entry promotes the earliest Waitlisted entry in the same
+  transaction.
+
+The schema (`V1`) has no unique constraint on `registration (event_id, student_id)`, no lock and
+no version column. Under PostgreSQL's default isolation (READ COMMITTED), two transactions running at
+the same time can both read "one free place" or "no entry yet" and both insert. Possible results:
+
+- more Registered entries than the capacity (breaks SR-4 and NFR-1: 100 concurrent requests on a
+  10-place event must give exactly 10 Registered);
+- two entries for the same student and event (breaks SR-3, e.g. a double click);
+- a cancellation and a new registration both taking the freed place, or two cancellations
+  promoting the same Waitlisted entry (breaks SR-8);
+- two requests with the same `requested_at` and no defined waiting-list order (SR-6).
+
+The rules themselves are already specified; this ADR decides only **how they stay true when
+requests run concurrently**.
+
+## Options
+
+### A: Pessimistic lock on the event row
+
+Every operation that changes the entries of an event (`register`, `cancel` with promotion, later
+attendance) first reads the event with `SELECT … FOR UPDATE`
+(`@Lock(LockModeType.PESSIMISTIC_WRITE)` on an `EventRepository` method). Requests for the same
+event run one after another; requests for different events do not wait for each other.
+
+- + All rules (SR-3, SR-4, SR-6, SR-8) stay in the service, as they are now, and become safe at
+  once: the count, the duplicate check, the position and the promotion all happen while the lock
+  is held.
+- + No retry logic; the caller gets a normal answer (`REGISTERED`, `WAITLISTED`, `EVENT_FULL`).
+- + Simple to explain and to test.
+- − Requests for one popular event are serialised. With an MVP load (one club, tens to hundreds of
+  requests) this is acceptable, but it must be checked in the NFR-2 measurement (p95 < 300 ms).
+- − It works only if every code path that changes entries takes the lock first. A path that
+  forgets it is a defect; tests must cover it.
+
+### B: Database constraints only
+
+The database enforces the rules: a unique constraint on `(event_id, student_id)` for SR-3; for SR-4
+a counter column `registered_count` on `event` with `CHECK (registered_count <= capacity)`,
+changed with an atomic `UPDATE … SET registered_count = registered_count + 1`.
+
+- + The database guarantees the rule even if the service code has a bug.
+- + No waiting on locks.
+- − SR-4 needs a counter that must always match the entries (another source of defects), or a
+  trigger.
+- − SR-6 and SR-8 (pick the earliest Waitlisted entry and promote it) cannot be expressed as a
+  simple constraint; they still need a lock or a retry.
+- − A constraint violation arrives as a `DataIntegrityViolationException` that must be translated
+  into the SR-14 error contract.
+
+### C: Optimistic locking (`@Version`)
+
+Add a `version` column to `event` and increase it on every change of its entries; a transaction
+that read an old version fails at commit and is retried.
+
+- + No locks held while the request is processed.
+- − Under the NFR-1 workload (100 requests on one event) most transactions conflict, so the service
+  needs a retry loop; many retries make response times unpredictable (NFR-2).
+- − Retry logic is more code and more test cases than A.
+
+## Proposed decision (for team approval)
+
+**A, plus a unique constraint as a safety net for SR-3.**
+
+1. `register` and `cancel` read the event with a pessimistic write lock before they check or change
+   any entry of that event. Promotion (SR-8) happens inside the same transaction, while the lock is
+   held.
+2. A Flyway migration adds `UNIQUE (event_id, student_id)` on `registration`. Because a cancelled
+   student may not register again (SR-3, decision of 9 Dec), all statuses count, so a plain unique
+   constraint matches the rule. If it is violated anyway, the error is translated to
+   `DUPLICATE_REGISTRATION`.
+3. Waiting-list order (SR-6): order by `requested_at`, then by a database sequence column
+   (`request_seq`) as a tie-breaker, so two requests at the same instant still have a defined order.
+   With the lock in place, the sequence also follows the real order in which requests were handled.
+
+Reason: A keeps every rule in one place (the service), which the team already tests with TDD,
+and it protects SR-4, SR-6 and SR-8 with one mechanism. B alone cannot cover promotion, and C adds
+retries that make NFR-1 and NFR-2 harder to meet. The unique constraint costs one line and guards
+the rule that matters most if a code path forgets the lock.
+
+## Consequences
+
+- New migration `V2__…` (constraint, `request_seq`); `V1` is not edited.
+- `EventRepository` gets a locking read method; `RegistrationService.register` and `cancel` use it.
+- The NFR-1 test runs 100 requests in parallel threads against Testcontainers PostgreSQL. It cannot
+  use the class-level `@Transactional` rollback of the other tests (each thread needs its own
+  committed transaction), so it cleans up its own data.
+- The concurrency card (SR-4 concurrent part + NFR-1, with Gökçe) is written test-first: the
+  parallel test is Red on the current code (overbooking), then Green with the lock.
+- NFR-2 (p95 < 300 ms) is measured with the lock in place; if the threshold is missed, this ADR is
+  revisited.
+- CR-1 (role-holder priority) changes *which* Waitlisted entry is promoted, not *how* it is
+  protected; it uses the same lock.
+
+## Open points
+
+- Team approval of the option (planned: 13 Dec).
+- Whether `request_seq` or a stored `position` is preferred for SR-6; to be agreed with the SR-6
+  owner (EVR-22) so that SR-6 tests do not have to be rewritten.
