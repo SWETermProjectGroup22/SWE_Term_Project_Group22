@@ -25,6 +25,10 @@ public class EventService {
         if (capacity <= 0) {
             throw new DomainException("CAPACITY_INVALID", "Capacity must be a positive integer: " + capacity);
         }
+        if (!registrationDeadline.isBefore(startTime)) {
+            throw new DomainException("DEADLINE_NOT_BEFORE_START",
+                    "Registration deadline must be before the start time: " + registrationDeadline);
+        }
         return events.save(new Event(title, capacity, registrationDeadline, startTime, endTime, organizerId));
     }
 
