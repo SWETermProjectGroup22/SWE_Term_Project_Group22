@@ -1,6 +1,6 @@
 # ADR-001: Kanban as the primary method
 
-**Status:** Accepted (decided at team meeting 1 on 5 Nov 2026, recorded on 6 Dec 2026; confirmed by the instructor on 9 Dec 2026)
+**Status:** Accepted (decided at team meeting 1 on 5 Nov 2026, recorded on 6 Dec 2026; method reported to the instructor on 9 Dec 2026 (Teams message, EVR-5), who replied "OK")
 
 ## Context
 
@@ -12,10 +12,10 @@ Kanban is allowed for teams of three to five members.
 
 ## Decision
 
-Use Kanban: continuous flow with an explicit workflow (Backlog, Ready, In Progress, Review, Done),
+Use Kanban: continuous flow with an explicit workflow (Backlog, Ready, In Progress, In Review, Done),
 WIP limits, entry/exit policies, a blocked-work policy and flow metrics (WIP, throughput,
 cycle time, work item age). Board policies, WIP limits and the Definition of Done are recorded in
-`docs/flow/policies.md` and in Confluence ("Board Policies", "Definition of Done").
+Confluence ("Board Policies", "Definition of Done").
 
 The six course checkpoints are kept and mapped to 9, 13, 18 (progress report), 22, 24 and
 27 Dec 2026 (final); the official submission deadline is 1 Jan 2027, 23:59.
