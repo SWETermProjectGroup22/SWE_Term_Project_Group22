@@ -33,7 +33,8 @@ public class RegistrationService {
 
     public Registration register(UUID eventId, String studentId) {
         Event event = eventService.getEvent(eventId); // unknown event -> NOT_FOUND
-        if (Instant.now(clock).isAfter(event.getRegistrationDeadline())) {
+        Instant now = Instant.now(clock);
+        if (now.isAfter(event.getRegistrationDeadline())) {
             throw new DomainException("REGISTRATION_CLOSED",
                     "Registration deadline has passed for event " + eventId);
         }
@@ -45,7 +46,6 @@ public class RegistrationService {
         if (registered >= event.getCapacity()) {
             throw new DomainException("EVENT_FULL", "Event is full: " + eventId);
         }
-        Instant now = Instant.now(clock);
         return registrations.save(new Registration(eventId, studentId, RegistrationStatus.REGISTERED, now));
     }
 
