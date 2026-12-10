@@ -49,3 +49,13 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Red | `48fb5c2`, tag `tdd/EVR-14-red-sr2`, [CI run 48545942614](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48545942614) (failure). `Tests run: 3, Failures: 2`: both rejection tests fail with "Expecting code to raise a throwable". The code compiled and the accept test (deadline one second before the start) passed, so the failure was not a compile or environment error: `EventService.createEvent` stored events whose deadline was equal to or after the start time, i.e. the SR-2 rule was missing. |
 | Green | `91092f7`, guard `!registrationDeadline.isBefore(startTime)` -> `DomainException("DEADLINE_NOT_BEFORE_START")` before saving; [CI run 48546233317](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48546233317) (success), full suite `Tests run: 16, Failures: 0`. |
 | Refactor | None: one guard clause next to the SR-1 guard; no duplication or unclear naming. The second part of SR-2 (deadline later than the time of creation, SR-2b) is its own cycle. |
+
+## EVR-14 · SR-2b: reject an event whose registration deadline is not later than the time of creation
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `EventDeadlineIT` (`rejectsAnEventWhoseDeadlineIsTheTimeOfCreation`, `rejectsAnEventWhoseDeadlineIsBeforeTheTimeOfCreation`, `acceptsAnEventWhoseDeadlineIsOneSecondAfterTheTimeOfCreation`); time fixed with `TestClock` at 2026-12-10T09:00:00Z. Source: second part of SR-2 (domain rule, Requirements Lead, 9 Dec; Ambiguity Log A3), US-6 AC3 |
+| Author(s) | Egehan |
+| Red | `d2e6021`, tag `tdd/EVR-14-red-sr2b`, [CI run 48546929251](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48546929251) (failure). `EventDeadlineIT`: `Tests run: 6, Failures: 2`: the two new rejection tests fail with "Expecting code to raise a throwable". The new accept test and all 16 earlier tests passed, so it was not a compile or environment error: `createEvent` stored events whose deadline was the time of creation or earlier, i.e. the rule was missing. |
+| Green | `f1adbe8`, `EventService` gets the `Clock` bean; guard `!registrationDeadline.isAfter(clock.instant())` -> `DomainException("DEADLINE_IN_PAST")` before saving; [CI run 48547253430](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48547253430) (success), full suite `Tests run: 19, Failures: 0`. |
+| Refactor | `5065a42`, the SR-2 and SR-2b guards moved into one private method `checkRegistrationDeadline`; behaviour unchanged, [CI run 48547530233](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48547530233) (success), 19/19. |
