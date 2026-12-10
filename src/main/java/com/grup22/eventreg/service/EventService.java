@@ -6,6 +6,7 @@ import com.grup22.eventreg.error.DomainException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -15,9 +16,11 @@ import java.util.UUID;
 public class EventService {
 
     private final EventRepository events;
+    private final Clock clock;
 
-    public EventService(EventRepository events) {
+    public EventService(EventRepository events, Clock clock) {
         this.events = events;
+        this.clock = clock;
     }
 
     public Event createEvent(String title, int capacity, Instant registrationDeadline,
@@ -28,6 +31,10 @@ public class EventService {
         if (!registrationDeadline.isBefore(startTime)) {
             throw new DomainException("DEADLINE_NOT_BEFORE_START",
                     "Registration deadline must be before the start time: " + registrationDeadline);
+        }
+        if (!registrationDeadline.isAfter(clock.instant())) {
+            throw new DomainException("DEADLINE_IN_PAST",
+                    "Registration deadline must be later than the time of creation: " + registrationDeadline);
         }
         return events.save(new Event(title, capacity, registrationDeadline, startTime, endTime, organizerId));
     }
