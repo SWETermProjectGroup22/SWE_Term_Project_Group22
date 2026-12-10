@@ -24,7 +24,8 @@ Whatever the API accepts as identity is what a tester or a malicious caller can 
 
 ## Decision
 
-Use **Spring Security with HTTP Basic** and a fixed set of **in-memory users**.
+**C: Spring Security HTTP Basic with in-memory users.** Use Spring Security with HTTP Basic and a
+fixed set of in-memory users.
 
 1. **Users.** A small fixed list of synthetic demo users, for example `organizer1`, `organizer2`
    (role `ORGANIZER`) and `student1` to `student3` (role `STUDENT`). Passwords come from
@@ -44,13 +45,22 @@ Use **Spring Security with HTTP Basic** and a fixed set of **in-memory users**.
      with plain integration tests (TDD) without HTTP.
 4. **Errors follow SR-14.** Missing or wrong credentials → `401` with code `UNAUTHENTICATED`; a role
    or ownership violation → `403` with code `FORBIDDEN`. Both use the `{"code", "message"}` error
-   body from the API error contract (EVR-11) and change no stored data.
+   body from the API error contract (EVR-11) and change no stored data. The 401 and the role-check
+   403 are raised inside the security filter chain, before any controller runs, so they need their
+   own `AuthenticationEntryPoint` and `AccessDeniedHandler` that write this body. An ownership
+   violation is a `DomainException("FORBIDDEN")` from a service and goes through
+   `GlobalExceptionHandler`, which maps it to `403`.
 5. **API only and stateless.** No sessions, no login form, no cookies. CSRF protection is turned
    off because there is no browser session to protect. `/actuator/health` stays open for the health
    check and smoke test (NFR-3); every other endpoint requires a login.
 
 The exact endpoint paths come from the REST API card (EVR-11). This ADR fixes the rules, not the
 URLs.
+
+"Role" in this ADR means the **security role** of the caller (`ORGANIZER` or `STUDENT`). A
+student's **role-holder status** in the society (change CR-1, deferred to increment 2 by ADR-004)
+is a different thing: it is not a security role and is not stored on the demo users. Where that
+information comes from is decided with CR-1.
 
 ## Alternatives considered
 
@@ -65,8 +75,9 @@ URLs.
   production, but it needs user management, token handling and an identity provider. It does not
   fit the time before the code freeze on 22 Dec and is deferred by the team plan.
 
-C is chosen because it adds real access control (a student cannot act as an organizer without
-that user's password) at a small cost: one starter dependency and a short configuration class.
+**C (the decision above)** is chosen because it adds real access control (a student cannot act as
+an organizer without that user's password) at a small cost: one starter dependency and a short
+configuration class.
 
 ## Consequences
 
@@ -74,7 +85,10 @@ that user's password) at a small cost: one starter dependency and a short config
   endpoint test must log in, e.g. with `httpBasic(...)` in MockMvc; tests that call services
   directly are not affected.
 - The REST API card (EVR-11, Gökçe) uses the authenticated user name instead of ids in request
-  bodies, and its error contract gains `UNAUTHENTICATED` and `FORBIDDEN`.
+  bodies, and its error contract gains `UNAUTHENTICATED` and `FORBIDDEN`. `GlobalExceptionHandler`
+  does not see errors from the security filter chain, so EVR-11 also plans a custom
+  `AuthenticationEntryPoint` (401) and `AccessDeniedHandler` (403) that write the SR-14 body, with
+  integration tests for both.
 - SR-7 (EVR-21, Yaren) gets the actor from this design: the service method for cancel takes the
   actor and checks ownership.
 - The setup guide lists the demo users and how their passwords are set. Swagger, if used for the
@@ -84,4 +98,6 @@ that user's password) at a small cost: one starter dependency and a short config
   final report.
 - The role rules "only organizers create events" (US-1), "only students register" and "only
   organizers see the summary" are not written as SR statements yet. The Requirements Lead (Egehan)
-  confirms them or records them as requirements before they are coded.
+  confirms them or records them as requirements before they are coded. This includes whether an
+  organizer may ever register for another organizer's event; that is a domain rule, not a security
+  setting.
