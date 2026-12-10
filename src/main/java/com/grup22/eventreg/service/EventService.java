@@ -22,6 +22,9 @@ public class EventService {
 
     public Event createEvent(String title, int capacity, Instant registrationDeadline,
                              Instant startTime, Instant endTime, String organizerId) {
+        if (capacity <= 0) {
+            throw new DomainException("CAPACITY_INVALID", "Capacity must be a positive integer: " + capacity);
+        }
         return events.save(new Event(title, capacity, registrationDeadline, startTime, endTime, organizerId));
     }
 
