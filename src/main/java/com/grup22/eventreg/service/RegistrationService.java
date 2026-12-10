@@ -33,6 +33,10 @@ public class RegistrationService {
 
     public Registration register(UUID eventId, String studentId) {
         Event event = eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        if (Instant.now(clock).isAfter(event.getRegistrationDeadline())) {
+            throw new DomainException("REGISTRATION_CLOSED",
+                    "Registration deadline has passed for event " + eventId);
+        }
         if (registrations.existsByEventIdAndStudentId(eventId, studentId)) {
             throw new DomainException("DUPLICATE_REGISTRATION",
                     "Student already has an entry for event " + eventId);
