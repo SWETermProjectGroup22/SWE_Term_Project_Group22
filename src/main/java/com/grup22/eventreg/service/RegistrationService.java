@@ -1,5 +1,6 @@
 package com.grup22.eventreg.service;
 
+import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -31,7 +32,11 @@ public class RegistrationService {
     }
 
     public Registration register(UUID eventId, String studentId) {
-        eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        Event event = eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        long registered = registrations.countByEventIdAndStatus(eventId, RegistrationStatus.REGISTERED);
+        if (registered >= event.getCapacity()) {
+            throw new DomainException("EVENT_FULL", "Event is full: " + eventId);
+        }
         Instant now = Instant.now(clock);
         return registrations.save(new Registration(eventId, studentId, RegistrationStatus.REGISTERED, now));
     }

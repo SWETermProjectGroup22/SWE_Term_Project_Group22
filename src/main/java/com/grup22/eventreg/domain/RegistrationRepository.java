@@ -8,4 +8,6 @@ import java.util.UUID;
 public interface RegistrationRepository extends JpaRepository<Registration, UUID> {
 
     List<Registration> findByEventIdOrderByRequestedAtAsc(UUID eventId);
+
+    long countByEventIdAndStatus(UUID eventId, RegistrationStatus status);
 }
