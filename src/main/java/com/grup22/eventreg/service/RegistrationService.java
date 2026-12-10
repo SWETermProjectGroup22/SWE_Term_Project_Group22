@@ -33,6 +33,10 @@ public class RegistrationService {
 
     public Registration register(UUID eventId, String studentId) {
         Event event = eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        if (registrations.existsByEventIdAndStudentId(eventId, studentId)) {
+            throw new DomainException("DUPLICATE_REGISTRATION",
+                    "Student already has an entry for event " + eventId);
+        }
         long registered = registrations.countByEventIdAndStatus(eventId, RegistrationStatus.REGISTERED);
         if (registered >= event.getCapacity()) {
             throw new DomainException("EVENT_FULL", "Event is full: " + eventId);

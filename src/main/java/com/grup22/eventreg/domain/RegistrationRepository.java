@@ -9,5 +9,8 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     List<Registration> findByEventIdOrderByRequestedAtAsc(UUID eventId);
 
+    /** Any entry, including CANCELLED: a cancelled student may not register again (SR-3, decision 9 Dec). */
+    boolean existsByEventIdAndStudentId(UUID eventId, String studentId);
+
     long countByEventIdAndStatus(UUID eventId, RegistrationStatus status);
 }
