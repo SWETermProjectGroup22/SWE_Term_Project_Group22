@@ -3,6 +3,8 @@ package com.grup22.eventreg.api;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationStatus;
 import com.grup22.eventreg.service.RegistrationService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,7 +27,7 @@ public class RegistrationController {
         this.registrationService = registrationService;
     }
 
-    public record RegisterRequest(String studentId) {
+    public record RegisterRequest(@NotBlank String studentId) {
     }
 
     public record RegistrationResponse(UUID id, UUID eventId, String studentId,
@@ -39,7 +41,7 @@ public class RegistrationController {
 
     @PostMapping("/api/events/{eventId}/registrations")
     public ResponseEntity<RegistrationResponse> register(@PathVariable UUID eventId,
-                                                         @RequestBody RegisterRequest request) {
+                                                         @Valid @RequestBody RegisterRequest request) {
         Registration registration = registrationService.register(eventId, request.studentId());
         return ResponseEntity.created(URI.create("/api/registrations/" + registration.getId()))
                 .body(RegistrationResponse.from(registration));
