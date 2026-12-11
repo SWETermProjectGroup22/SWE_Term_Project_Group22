@@ -6,6 +6,12 @@ A REST API that lets a student club run event registrations without overbooking:
 event capacity, registration, cancellation, waiting list with automatic promotion,
 and attendance marking.
 
+## Team
+
+| Member | Role | GitHub |
+|---|---|---|
+| Yaren | Flow Manager + Quality | @yarenzgr |
+
 ## Run locally
 
 Requirements: Docker, Java 21 or newer.
