@@ -3,6 +3,7 @@ package com.grup22.eventreg;
 import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,6 +37,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class ApiErrorContractIT {
 
+    /** Before the registration deadline of VALID_EVENT, so events can be created and registered. */
+    private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
+
     private static final String VALID_EVENT = """
             {"title": "Board game night", "capacity": 1,
              "registrationDeadline": "2026-12-20T18:00:00Z",
@@ -45,14 +50,22 @@ class ApiErrorContractIT {
     @Autowired MockMvc mvc;
     @Autowired EventRepository events;
     @Autowired RegistrationRepository registrations;
+    @Autowired TestClock clock;
 
     private long eventsBefore;
     private long registrationsBefore;
 
     @BeforeEach
-    void countStoredData() {
+    void countStoredDataAndSetClock() {
+        clock.setTo(NOW);
         eventsBefore = events.count();
         registrationsBefore = registrations.count();
+    }
+
+    /** The TestClock bean is shared by all test classes: put it back so later tests are not affected. */
+    @AfterEach
+    void resetClock() {
+        clock.setTo(NOW);
     }
 
     // --- 400: invalid input -------------------------------------------------------------------
@@ -118,6 +131,20 @@ class ApiErrorContractIT {
         postJson("/api/events/" + eventId + "/registrations", "{}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        assertThat(registrations.count()).isEqualTo(registrationsBefore);
+    }
+
+    /** SR-5 rule (EVR-14) through the API: a request one second after the deadline (VALID_EVENT). */
+    @Test
+    void registrationAfterTheDeadlineIsRejectedWithItsOwnCode() throws Exception {
+        String eventId = createEvent();
+        clock.setTo(Instant.parse("2026-12-20T18:00:01Z"));
+
+        postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"S-0001\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REGISTRATION_CLOSED"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
 
         assertThat(registrations.count()).isEqualTo(registrationsBefore);
