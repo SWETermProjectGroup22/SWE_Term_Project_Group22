@@ -1,5 +1,6 @@
 package com.grup22.eventreg.service;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
@@ -49,7 +50,7 @@ public class RegistrationService {
         return registrations.save(new Registration(eventId, studentId, RegistrationStatus.REGISTERED, now));
     }
 
-    public Registration cancel(UUID registrationId) {
+    public Registration cancel(UUID registrationId, Actor actor) {
         Registration registration = registrations.findById(registrationId)
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
         registration.cancel();
