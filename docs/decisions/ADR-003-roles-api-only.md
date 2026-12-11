@@ -1,8 +1,10 @@
 # ADR-003: Two in-memory roles with HTTP Basic, API only
 
-**Status:** Proposed (10 Dec 2026, Ege). To be accepted after review; architecture owner: Melisa.
+**Status:** Accepted (12 Dec 2026). Proposed 10 Dec 2026 by Ege; reviewed by Melisa (architecture
+owner) and Yaren. The register rule in Decision point 3 rests on A19, a working assumption to be
+confirmed with the client on 13 Dec.
 
-**Jira:** EVR-19 (role authorization). **Related requirements:** SR-7, SR-10, SR-12, SR-14, US-1.
+**Jira:** EVR-19 (role authorization). **Related requirements:** SR-7, SR-10, SR-12, SR-14, SR-15, US-1; A12, A19.
 
 ## Context
 
@@ -36,13 +38,20 @@ fixed set of in-memory users.
    `studentId` is the caller's user name. Request bodies, headers and query parameters do **not**
    carry a user or role id.
 3. **Two layers of checks.**
-   - *Role* checks (which role may call an operation) are configured in the security filter chain:
-     create event → `ORGANIZER` (US-1); register → `STUDENT`; mark attendance and organizer summary
-     → `ORGANIZER`.
-   - *Ownership* checks that need stored data (the student who owns the registration, the organizer
-     of this event: SR-7, SR-10, SR-12) are done in the service layer. Services receive the actor
-     (id and role) as a parameter and do not read the security context, so the rules stay testable
-     with plain integration tests (TDD) without HTTP.
+   - *Role* checks (which role may call an operation) are configured in the security filter chain,
+     following SR-15: create event → `ORGANIZER` (US-1, UR-1); register → `ORGANIZER` or `STUDENT`
+     (A19: an organizer may register as a participant for any event, including their own; working
+     assumption until 13 Dec); registration list, organizer summary and mark attendance →
+     `ORGANIZER` (US-12, UR-6, SR-10).
+   - *Ownership* checks that need stored data (the owner of the registration, the organizer of this
+     event: SR-7, SR-10, SR-12) are done in the service layer. Services receive the actor as a
+     parameter of type `Actor(id, role)` (introduced by EVR-21) and do not read the security
+     context, so the rules stay testable with plain integration tests (TDD) without HTTP.
+   - Ownership of a registration is decided by **id match**, not by role: the caller owns a
+     registration when `actor.id()` equals `registration.getStudentId()`. Because of A19 this also
+     covers an organizer who registered for an event as a participant: they can cancel their own
+     entry like any other participant. Which organizer may cancel or mark attendance for a given
+     event stays open in A12.
 4. **Errors follow SR-14.** Missing or wrong credentials → `401` with code `UNAUTHENTICATED`; a role
    or ownership violation → `403` with code `FORBIDDEN`. Both use the `{"code", "message"}` error
    body from the API error contract (EVR-11) and change no stored data. The 401 and the role-check
@@ -89,15 +98,23 @@ configuration class.
   does not see errors from the security filter chain, so EVR-11 also plans a custom
   `AuthenticationEntryPoint` (401) and `AccessDeniedHandler` (403) that write the SR-14 body, with
   integration tests for both.
-- SR-7 (EVR-21, Yaren) gets the actor from this design: the service method for cancel takes the
-  actor and checks ownership.
+- SR-7 (EVR-21, Yaren) gets the actor from this design: `cancel(registrationId, actor)` takes an
+  `Actor(id, role)` and checks ownership in the service layer. This check stays in the service
+  after EVR-19; only the source of the actor changes. Until the EVR-19 code is on `main`, the
+  cancel endpoint may read a temporary `actorId` / `role` pair from query parameters, with
+  synthetic ids only. This is the weakness described in alternative B, so it is a bridge for tests
+  and must not reach the demo: EVR-19 removes the parameters and builds the actor from the
+  authenticated user.
+- Merge order: the REST API card (EVR-11, PR #12) does not wait for this ADR's code. It merges
+  first; the EVR-19 code PR then adds the security configuration and updates its MockMvc tests
+  with `httpBasic(...)` in the same PR, so `main` stays green.
 - The setup guide lists the demo users and how their passwords are set. Swagger, if used for the
   demo, is configured with HTTP Basic.
 - HTTP Basic sends the password with each request, so outside local and test environments it is
   only acceptable over HTTPS. This is a known limitation of the demo setup and is stated in the
   final report.
-- The role rules "only organizers create events" (US-1), "only students register" and "only
-  organizers see the summary" are not written as SR statements yet. The Requirements Lead (Egehan)
-  confirms them or records them as requirements before they are coded. This includes whether an
-  organizer may ever register for another organizer's event; that is a domain rule, not a security
-  setting.
+- The role rules are recorded as a requirement, SR-15 (role authorization) in the SRS, confirmed
+  by the Requirements Lead on 11 Dec: a request whose role is not allowed is rejected with `403
+  FORBIDDEN` and changes no data. The register rule rests on A19; if the client does not confirm
+  it on 13 Dec, SR-15 and Decision point 3 change through the Requirement Change Log and this ADR
+  is updated.
