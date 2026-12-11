@@ -70,3 +70,13 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `ba78eeb`, `register` throws `DomainException("REGISTRATION_CLOSED")` when the clock is after the event's deadline, before the duplicate and capacity checks; [CI run 48548615631](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548615631) (success), full suite `Tests run: 22, Failures: 0`. |
 | Refactor | `a47f85e`, `register` reads the clock once: the instant checked against the deadline is the same instant stored as `requestedAt`; [CI run 48548892946](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548892946) (success), 22/22. |
 | Note | The `TestClock` bean is shared by all test classes, so the test class puts the clock back after each test (`@AfterEach`); otherwise a later test that creates an event with an earlier deadline would fail depending on test order. |
+
+## EVR-14 · SR-2c: reject an event whose start time is not before its end time
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `EventDeadlineIT` (`rejectsAnEventWhoseStartTimeEqualsTheEndTime`, `rejectsAnEventWhoseStartTimeIsAfterTheEndTime`, `acceptsAnEventWhoseEndTimeIsOneSecondAfterTheStartTime`). Source: domain rule (Requirements Lead, 11 Dec; Ambiguity and Assumption Log A18), raised in the PR #9 review |
+| Author(s) | Egehan |
+| Red | `df925d0`, tag `tdd/EVR-14-red-sr2c`, [CI run 48839897527](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48839897527) (failure). `EventDeadlineIT`: `Tests run: 9, Failures: 2`: both new rejection tests fail with "Expecting code to raise a throwable". The new accept test and all earlier tests passed, so it was not a compile or environment error: `createEvent` stored events whose start time was equal to or after the end time, i.e. the rule was missing. |
+| Green | `6e64967`, `createEvent` throws `DomainException("START_NOT_BEFORE_END")` when the start time is not before the end time, after the deadline checks; [CI run 48840103258](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48840103258) (success), full suite `Tests run: 25, Failures: 0`. |
+| Refactor | None: the check is one condition next to the other creation checks; no duplication to remove. |
