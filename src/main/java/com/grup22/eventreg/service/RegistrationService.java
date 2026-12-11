@@ -53,16 +53,22 @@ public class RegistrationService {
     public Registration cancel(UUID registrationId, Actor actor) {
         Registration registration = registrations.findById(registrationId)
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        checkCancelAuthority(registration, actor);
+        registration.cancel();
+        return registration;
+    }
+
+    /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
+    private void checkCancelAuthority(Registration registration, Actor actor) {
         Event event = eventService.getEvent(registration.getEventId());
         boolean owner = actor.id().equals(registration.getStudentId());
         boolean organizerOfEvent = actor.role() == Actor.Role.ORGANIZER
                 && actor.id().equals(event.getOrganizerId());
         if (!owner && !organizerOfEvent) {
             throw new DomainException("FORBIDDEN",
-                    "Only the owning student or an organizer of the event can cancel registration " + registrationId);
+                    "Only the owning student or an organizer of the event can cancel registration "
+                            + registration.getId());
         }
-        registration.cancel();
-        return registration;
     }
 
     @Transactional(readOnly = true)
