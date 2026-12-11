@@ -4,6 +4,8 @@ import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.error.DomainException;
 import com.grup22.eventreg.service.EventService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +39,18 @@ class EventDeadlineIT {
     @Autowired EventService eventService;
     @Autowired EventRepository eventRepository;
     @Autowired TestClock clock;
+
+    /** Every test starts from the same instant, whatever other test classes did to the shared TestClock. */
+    @BeforeEach
+    void setClockToNow() {
+        clock.setTo(NOW);
+    }
+
+    /** The TestClock bean is shared by all test classes: put it back so later tests are not affected. */
+    @AfterEach
+    void resetClock() {
+        clock.setTo(NOW);
+    }
 
     @Test
     void rejectsAnEventWhoseDeadlineEqualsTheStartTime() {
