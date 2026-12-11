@@ -39,3 +39,34 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Red | `a30f2f6`, tag `tdd/EVR-12-red`, [CI run 48395678562](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48395678562) (failure). Both rejection tests fail with "Expecting code to raise a throwable": the service stored a second entry for the same student and event, i.e. the rule was missing. `differentStudentIsAccepted` passed, so it was not a compile or environment error. |
 | Green | `028d287`, `register` throws `DomainException("DUPLICATE_REGISTRATION")` when the student already has any entry for the event (`existsByEventIdAndStudentId`, CANCELLED included per the 9 Dec decision); [CI run 48395904861](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48395904861) (success). |
 | Refactor | None: one guard and one derived repository query. The WAITLISTED case is added when SR-6 (EVR-22) is on main. |
+
+## EVR-14 · SR-2: reject an event whose registration deadline is not before its start time
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `EventDeadlineIT` (`rejectsAnEventWhoseDeadlineEqualsTheStartTime`, `rejectsAnEventWhoseDeadlineIsAfterTheStartTime`, `acceptsAnEventWhoseDeadlineIsOneSecondBeforeTheStartTime`) |
+| Author(s) | Egehan |
+| Red | `48fb5c2`, tag `tdd/EVR-14-red-sr2`, [CI run 48545942614](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48545942614) (failure). `Tests run: 3, Failures: 2`: both rejection tests fail with "Expecting code to raise a throwable". The code compiled and the accept test (deadline one second before the start) passed, so the failure was not a compile or environment error: `EventService.createEvent` stored events whose deadline was equal to or after the start time, i.e. the SR-2 rule was missing. |
+| Green | `91092f7`, guard `!registrationDeadline.isBefore(startTime)` -> `DomainException("DEADLINE_NOT_BEFORE_START")` before saving; [CI run 48546233317](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48546233317) (success), full suite `Tests run: 16, Failures: 0`. |
+| Refactor | None: one guard clause next to the SR-1 guard; no duplication or unclear naming. The second part of SR-2 (deadline later than the time of creation, SR-2b) is its own cycle. |
+
+## EVR-14 · SR-2b: reject an event whose registration deadline is not later than the time of creation
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `EventDeadlineIT` (`rejectsAnEventWhoseDeadlineIsTheTimeOfCreation`, `rejectsAnEventWhoseDeadlineIsBeforeTheTimeOfCreation`, `acceptsAnEventWhoseDeadlineIsOneSecondAfterTheTimeOfCreation`); time fixed with `TestClock` at 2026-12-10T09:00:00Z. Source: second part of SR-2 (domain rule, Requirements Lead, 9 Dec; Ambiguity Log A3), US-6 AC3 |
+| Author(s) | Egehan |
+| Red | `d2e6021`, tag `tdd/EVR-14-red-sr2b`, [CI run 48546929251](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48546929251) (failure). `EventDeadlineIT`: `Tests run: 6, Failures: 2`: the two new rejection tests fail with "Expecting code to raise a throwable". The new accept test and all 16 earlier tests passed, so it was not a compile or environment error: `createEvent` stored events whose deadline was the time of creation or earlier, i.e. the rule was missing. |
+| Green | `f1adbe8`, `EventService` gets the `Clock` bean; guard `!registrationDeadline.isAfter(clock.instant())` -> `DomainException("DEADLINE_IN_PAST")` before saving; [CI run 48547253430](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48547253430) (success), full suite `Tests run: 19, Failures: 0`. |
+| Refactor | `5065a42`, the SR-2 and SR-2b guards moved into one private method `checkRegistrationDeadline`; behaviour unchanged, [CI run 48547530233](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48547530233) (success), 19/19. |
+
+## EVR-14 · SR-5: reject a registration request received after the registration deadline
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `RegistrationDeadlineIT` (`rejectsARequestReceivedOneSecondAfterTheDeadline`, `acceptsARequestReceivedAtTheDeadlineInstant`, `acceptsARequestReceivedOneSecondBeforeTheDeadline`); time set with `TestClock`. Source: US-6 AC2; the deadline instant itself is accepted (working assumption A8, to be confirmed with the client on 13 Dec) |
+| Author(s) | Egehan |
+| Red | `e8f7302`, tag `tdd/EVR-14-red-sr5`, [CI run 48548305515](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548305515) (failure). `RegistrationDeadlineIT`: `Tests run: 3, Failures: 1`: the request one second after the deadline fails with "Expecting code to raise a throwable". Both accept tests and all 19 earlier tests passed, so it was not a compile or environment error: `register` stored a REGISTERED entry after the deadline, i.e. the rule was missing. |
+| Green | `ba78eeb`, `register` throws `DomainException("REGISTRATION_CLOSED")` when the clock is after the event's deadline, before the duplicate and capacity checks; [CI run 48548615631](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548615631) (success), full suite `Tests run: 22, Failures: 0`. |
+| Refactor | `a47f85e`, `register` reads the clock once: the instant checked against the deadline is the same instant stored as `requestedAt`; [CI run 48548892946](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548892946) (success), 22/22. |
+| Note | The `TestClock` bean is shared by all test classes, so the test class puts the clock back after each test (`@AfterEach`); otherwise a later test that creates an event with an earlier deadline would fail depending on test order. |
