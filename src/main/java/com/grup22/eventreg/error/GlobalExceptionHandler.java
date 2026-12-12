@@ -22,7 +22,7 @@ public class GlobalExceptionHandler {
     }
 
     /** Domain codes for requests that are valid in form but conflict with the stored state. */
-    private static final Set<String> CONFLICT_CODES = Set.of("DUPLICATE_REGISTRATION", "EVENT_FULL");
+    private static final Set<String> CONFLICT_CODES = Set.of("DUPLICATE_REGISTRATION", "EVENT_FULL", "REGISTRATION_CLOSED");
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ErrorResponse> handle(DomainException e) {
@@ -48,8 +48,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handle(MethodArgumentTypeMismatchException e) {
+        // Only the parameter is named: the value sent by the caller is not echoed.
         return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
-                "Invalid value for " + e.getName() + ": " + e.getValue());
+                "Invalid value for " + e.getName());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

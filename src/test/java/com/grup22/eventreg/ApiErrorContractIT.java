@@ -109,7 +109,7 @@ class ApiErrorContractIT {
         mvc.perform(get("/api/events/not-a-uuid"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").isNotEmpty());
+                .andExpect(jsonPath("$.message").value("Invalid value for eventId"));
     }
 
     @Test
@@ -131,20 +131,6 @@ class ApiErrorContractIT {
         postJson("/api/events/" + eventId + "/registrations", "{}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").isNotEmpty());
-
-        assertThat(registrations.count()).isEqualTo(registrationsBefore);
-    }
-
-    /** SR-5 rule (EVR-14) through the API: a request one second after the deadline (VALID_EVENT). */
-    @Test
-    void registrationAfterTheDeadlineIsRejectedWithItsOwnCode() throws Exception {
-        String eventId = createEvent();
-        clock.setTo(Instant.parse("2026-12-20T18:00:01Z"));
-
-        postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"S-0001\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("REGISTRATION_CLOSED"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
 
         assertThat(registrations.count()).isEqualTo(registrationsBefore);
@@ -191,6 +177,20 @@ class ApiErrorContractIT {
                 .andExpect(jsonPath("$.message").isNotEmpty());
 
         assertThat(registrations.count()).isEqualTo(afterFirst);
+    }
+
+    /** SR-5 rule (EVR-14) through the API: a request one second after the deadline (VALID_EVENT). */
+    @Test
+    void registrationAfterTheDeadlineIsRejectedWithItsOwnCode() throws Exception {
+        String eventId = createEvent();
+        clock.setTo(Instant.parse("2026-12-20T18:00:01Z"));
+
+        postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"S-0001\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REGISTRATION_CLOSED"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        assertThat(registrations.count()).isEqualTo(registrationsBefore);
     }
 
     // --- helpers ------------------------------------------------------------------------------
