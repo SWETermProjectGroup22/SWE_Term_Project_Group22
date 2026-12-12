@@ -12,6 +12,7 @@ and attendance marking.
 |---|---|---|
 | Yaren | Flow Manager + Quality | @yarenzgr |
 | Melisa | Domain Lead | @melisayilmazz |
+| Gökçe | API & Test Lead | @gokcecinoglu |
 
 ## Run locally
 
