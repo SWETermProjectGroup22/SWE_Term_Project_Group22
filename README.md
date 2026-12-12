@@ -11,6 +11,7 @@ and attendance marking.
 | Member | Role | GitHub |
 |---|---|---|
 | Yaren | Flow Manager + Quality | @yarenzgr |
+| Melisa | Domain Lead | @melisayilmazz |
 
 ## Run locally
 
