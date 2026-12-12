@@ -10,6 +10,7 @@ and attendance marking.
 
 | Member | Role | GitHub |
 |---|---|---|
+| Egehan | Requirements Lead + Client Contact | @egehan-isik |
 | Yaren | Flow Manager + Quality | @yarenzgr |
 | Melisa | Domain Lead | @melisayilmazz |
 
