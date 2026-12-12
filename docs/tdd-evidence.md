@@ -70,3 +70,13 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `ba78eeb`, `register` throws `DomainException("REGISTRATION_CLOSED")` when the clock is after the event's deadline, before the duplicate and capacity checks; [CI run 48548615631](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548615631) (success), full suite `Tests run: 22, Failures: 0`. |
 | Refactor | `a47f85e`, `register` reads the clock once: the instant checked against the deadline is the same instant stored as `requestedAt`; [CI run 48548892946](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548892946) (success), 22/22. |
 | Note | The `TestClock` bean is shared by all test classes, so the test class puts the clock back after each test (`@AfterEach`); otherwise a later test that creates an event with an earlier deadline would fail depending on test order. |
+
+## EVR-11 · SR-14: invalid requests return an error code and message and do not change stored data
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-11, `ApiErrorContractIT` (9 tests: 400 `VALIDATION_ERROR` / `MALFORMED_REQUEST` / `CAPACITY_INVALID`, 404 `NOT_FOUND`, 409 `DUPLICATE_REGISTRATION` / `EVENT_FULL`; each checks status, code, a non-empty message and that the stored row count did not change) |
+| Author(s) | Gökçe |
+| Red | `25b91d8`, tag `tdd/EVR-11-red`, [CI run 48820363392](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48820363392) (failure). `Tests run: 9, Failures: 6, Errors: 1`: duplicate and full-event requests returned 400 instead of 409; an event without a title and a registration without `studentId` were accepted with 201; an event without a capacity threw a NullPointerException; unreadable JSON and a non-UUID id returned Spring's default 400 with no `code`. The `CAPACITY_INVALID` and `NOT_FOUND` tests passed and the 13 other tests stayed green, so the failure was not a compile or environment error: the API had no error contract for these cases. |
+| Green | `d159b98`, `@Valid` with `@NotBlank`/`@NotNull` on the request records (required fields = NOT NULL columns); `GlobalExceptionHandler` maps validation and type-mismatch errors to `VALIDATION_ERROR`, unreadable JSON to `MALFORMED_REQUEST` (parser detail not echoed), and `DUPLICATE_REGISTRATION`/`EVENT_FULL` to 409; [CI run 48821731616](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48821731616) (success), `Tests run: 22, Failures: 0`. |
+| Refactor | None: the handler already has one method per exception type and a shared `error(...)` helper; the conflict codes are a single named set, so new rule codes (SR-5, SR-7, SR-9, SR-11) are added in one place. |
