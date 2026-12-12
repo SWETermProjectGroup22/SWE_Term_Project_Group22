@@ -3,7 +3,7 @@
 **Status:** Proposed (10 Dec 2026, Melisa). To be decided by the team; the decision and its date are
 recorded here when accepted.
 
-**Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-6, SR-8, NFR-1.
+**Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-5, SR-6, SR-8, NFR-1, NFR-2; A5, A8, A9.
 
 ## Context
 
@@ -85,9 +85,19 @@ that read an old version fails at commit and is retried.
    student may not register again (SR-3, decision of 9 Dec), all statuses count, so a plain unique
    constraint matches the rule. If it is violated anyway, the error is translated to
    `DUPLICATE_REGISTRATION`.
+   This rests on working assumption **A5** (Requirements Lead decision of 9 Dec, to be confirmed
+   with the client on 13 Dec). If the client allows a cancelled student to register again, the
+   change goes through the Requirement Change Log and the constraint becomes a partial unique index
+   (`WHERE status <> 'CANCELLED'`).
 3. Waiting-list order (SR-6): order by `requested_at`, then by a database sequence column
    (`request_seq`) as a tie-breaker, so two requests at the same instant still have a defined order.
    With the lock in place, the sequence also follows the real order in which requests were handled.
+   When this ADR is accepted, it settles **A9** (equal request times) in the Ambiguity and
+   Assumption Log.
+4. **The instant a request is received (SR-5, A8).** `register` reads the clock **before** it waits
+   for the lock, and uses that one instant both for the deadline check and as `requested_at`. Time
+   spent waiting for the lock therefore does not count against the student: a request received
+   before or exactly at the deadline (A8) is not rejected because another request held the lock.
 
 Reason: A keeps every rule in one place (the service), which the team already tests with TDD,
 and it protects SR-4, SR-6 and SR-8 with one mechanism. B alone cannot cover promotion, and C adds
@@ -104,12 +114,18 @@ the rule that matters most if a code path forgets the lock.
 - The concurrency card (SR-4 concurrent part + NFR-1, with Gökçe) is written test-first: the
   parallel test is Red on the current code (overbooking), then Green with the lock.
 - NFR-2 (p95 < 300 ms) is measured with the lock in place; if the threshold is missed, this ADR is
-  revisited.
+  revisited. The workload and environment for that measurement (in particular many concurrent
+  requests for one event, the case the lock serialises) are agreed with the NFR-2 owner (Gökçe)
+  before the measurement, so the revisit rule can actually be checked.
+- If SR-5 is reworded, it refers to the instant the request is received, as in Decision point 4.
 - CR-1 (role-holder priority) changes *which* Waitlisted entry is promoted, not *how* it is
   protected; it uses the same lock.
 
 ## Open points
 
 - Team approval of the option (planned: 13 Dec).
+- A5 (no re-registration after cancellation) and A8 (request at the exact deadline instant is
+  accepted) are asked to the client on 13 Dec; Decision points 2 and 4 follow the answers.
+- NFR-2 workload and environment: to be agreed with Gökçe.
 - Whether `request_seq` or a stored `position` is preferred for SR-6; to be agreed with the SR-6
   owner (EVR-22) so that SR-6 tests do not have to be rewritten.
