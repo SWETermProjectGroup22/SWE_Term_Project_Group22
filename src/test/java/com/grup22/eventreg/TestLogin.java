@@ -15,8 +15,13 @@ final class TestLogin {
     private TestLogin() {
     }
 
-    /** Logs in as the demo organizer ORG-01. Role rules come in the next cycle of EVR-35. */
+    /** Logs in as the demo organizer ORG-01, who may call every API endpoint (SR-15). */
     static RequestPostProcessor asOrganizer() {
         return httpBasic("ORG-01", DEMO_PASSWORD);
+    }
+
+    /** Logs in as a demo student, e.g. S-0001. */
+    static RequestPostProcessor asStudent(String studentId) {
+        return httpBasic(studentId, DEMO_PASSWORD);
     }
 }
