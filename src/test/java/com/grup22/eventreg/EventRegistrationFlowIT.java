@@ -58,13 +58,16 @@ class EventRegistrationFlowIT {
     /** The clock and the database are shared by all test classes. */
     @AfterEach
     void deleteOwnDataAndResetClock() {
+        clock.setTo(NOW);
+        if (eventId == null) {
+            return; // creating the event failed; do not hide that error with another one
+        }
         UUID id = UUID.fromString(eventId);
         registrations.deleteAll(registrations.findByEventIdOrderByRequestedAtAsc(id));
         events.deleteById(id);
-        clock.setTo(NOW);
     }
 
-    /** AC1 */
+    /** AC1 (UR-2; order of request time as used by SR-6). */
     @Test
     void registeredStudentsAreListedInOrderOfRequestTime() throws Exception {
         // The later request is sent first, so the order cannot come from the order of insertion.
@@ -83,31 +86,41 @@ class EventRegistrationFlowIT {
                 .andExpect(jsonPath("$[1].requestedAt").value("2026-12-10T09:05:00Z"));
     }
 
-    /** AC2 */
+    /** AC2 (UR-3, SR-7: the owning student cancels). */
     @Test
     void cancelledEntryStaysInTheListAndTheOtherEntryDoesNotChange() throws Exception {
         String first = register("S-0001");
         clock.advance(Duration.ofMinutes(5));
         String second = register("S-0002");
 
-        cancel(first);
+        cancel(first, "S-0001");
 
         list()
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].id").value(first))
                 .andExpect(jsonPath("$[0].status").value("CANCELLED"))
                 .andExpect(jsonPath("$[1].id").value(second))
+                .andExpect(jsonPath("$[1].studentId").value("S-0002"))
+                .andExpect(jsonPath("$[1].requestedAt").value("2026-12-10T09:05:00Z"))
                 .andExpect(jsonPath("$[1].status").value("REGISTERED"));
     }
 
-    /** AC3: the waiting list is empty, so the test stays valid when SR-6 and SR-8 (EVR-22) are added. */
+    /**
+     * AC3 (SR-4, SR-14): the same request is rejected while the event is full and accepted after a cancellation.
+     * SR-6 and SR-8 (EVR-22) replace the rejection: S-0003 is then waitlisted and promoted by the cancellation.
+     */
     @Test
     void placeFreedByACancellationCanBeTakenByAnotherStudent() throws Exception {
         String first = register("S-0001");
         clock.advance(Duration.ofMinutes(5));
-        register("S-0002"); // the event is full
+        register("S-0002");
 
-        cancel(first);
+        requestRegistration("S-0003")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVENT_FULL"));
+        list().andExpect(jsonPath("$.length()").value(2)); // the rejected request stored nothing
+
+        cancel(first, "S-0001");
         clock.advance(Duration.ofMinutes(5));
         register("S-0003");
 
@@ -122,15 +135,20 @@ class EventRegistrationFlowIT {
     // --- API calls ----------------------------------------------------------------------------
 
     private String register(String studentId) throws Exception {
-        return idOf(postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"" + studentId + "\"}")
+        return idOf(requestRegistration(studentId)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.studentId").value(studentId))
                 .andExpect(jsonPath("$.status").value("REGISTERED")));
     }
 
-    /** EVR-21 / EVR-19 add the caller's identity to this request; only this method changes then. */
-    private void cancel(String registrationId) throws Exception {
-        mvc.perform(post("/api/registrations/" + registrationId + "/cancel"))
+    private ResultActions requestRegistration(String studentId) throws Exception {
+        return postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"" + studentId + "\"}");
+    }
+
+    /** The owning student cancels. EVR-19 replaces the temporary parameters; only this method changes then. */
+    private void cancel(String registrationId, String studentId) throws Exception {
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
+                        .param("actorId", studentId).param("role", "STUDENT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(registrationId))
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
