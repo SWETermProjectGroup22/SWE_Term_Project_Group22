@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.grup22.eventreg.TestLogin.asOrganizer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -106,7 +107,7 @@ class ApiErrorContractIT {
 
     @Test
     void eventIdThatIsNotAUuidIsRejectedAsValidationError() throws Exception {
-        mvc.perform(get("/api/events/not-a-uuid"))
+        mvc.perform(get("/api/events/not-a-uuid").with(asOrganizer()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("Invalid value for eventId"));
@@ -142,7 +143,8 @@ class ApiErrorContractIT {
         String eventId = createEvent();
         String registrationId = register(eventId, "S-0001");
 
-        mvc.perform(post("/api/registrations/" + registrationId + "/cancel").param("role", "STUDENT"))
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel").param("role", "STUDENT")
+                        .with(asOrganizer()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("Missing parameter actorId"));
@@ -159,7 +161,7 @@ class ApiErrorContractIT {
         String registrationId = register(eventId, "S-0001");
 
         mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
-                        .param("actorId", "S-0002").param("role", "STUDENT"))
+                        .param("actorId", "S-0002").param("role", "STUDENT").with(asOrganizer()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
@@ -227,7 +229,7 @@ class ApiErrorContractIT {
     // --- helpers ------------------------------------------------------------------------------
 
     private ResultActions postJson(String url, String body) throws Exception {
-        return mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body).with(asOrganizer()));
     }
 
     private String createEvent() throws Exception {
@@ -247,7 +249,7 @@ class ApiErrorContractIT {
 
     /** Status of the only registration of the event, read through the API. */
     private String statusOf(String eventId) throws Exception {
-        String response = mvc.perform(get("/api/events/" + eventId + "/registrations"))
+        String response = mvc.perform(get("/api/events/" + eventId + "/registrations").with(asOrganizer()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(response, "$[0].status");

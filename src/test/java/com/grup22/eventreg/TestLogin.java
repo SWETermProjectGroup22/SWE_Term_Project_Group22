@@ -1,0 +1,22 @@
+package com.grup22.eventreg;
+
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+
+/**
+ * EVR-35: HTTP Basic login for MockMvc tests. Tests run with the default demo password from
+ * application.properties (DEMO_PASSWORD is not set in CI or in the test run).
+ */
+final class TestLogin {
+
+    static final String DEMO_PASSWORD = "demo-password";
+
+    private TestLogin() {
+    }
+
+    /** Logs in as the demo organizer ORG-01. Role rules come in the next cycle of EVR-35. */
+    static RequestPostProcessor asOrganizer() {
+        return httpBasic("ORG-01", DEMO_PASSWORD);
+    }
+}
