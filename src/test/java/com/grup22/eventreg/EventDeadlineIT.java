@@ -26,6 +26,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * deadline must be later than the time of creation. Acceptance criterion (US-6 AC3): given a
  * registration deadline that is not later than the time of creation, when the organizer creates
  * the event, then it is rejected and nothing is stored.
+ * <p>
+ * SR-2c (domain rule, Requirements Lead, 11 Dec; Ambiguity Log A18): the start time must be
+ * before the end time. Given a start time that is not before the end time, when the organizer
+ * creates the event, then it is rejected with START_NOT_BEFORE_END and nothing is stored.
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -121,7 +125,44 @@ class EventDeadlineIT {
                 .isEqualTo(NOW.plusSeconds(1));
     }
 
+    @Test
+    void rejectsAnEventWhoseStartTimeEqualsTheEndTime() {
+        long eventsBefore = eventRepository.count();
+
+        assertThatThrownBy(() -> createEventWithTimes(START, START))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("START_NOT_BEFORE_END");
+
+        assertThat(eventRepository.count()).isEqualTo(eventsBefore);
+    }
+
+    @Test
+    void rejectsAnEventWhoseStartTimeIsAfterTheEndTime() {
+        long eventsBefore = eventRepository.count();
+
+        assertThatThrownBy(() -> createEventWithTimes(START, START.minusSeconds(3600)))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("START_NOT_BEFORE_END");
+
+        assertThat(eventRepository.count()).isEqualTo(eventsBefore);
+    }
+
+    @Test
+    void acceptsAnEventWhoseEndTimeIsOneSecondAfterTheStartTime() {
+        long eventsBefore = eventRepository.count();
+
+        Event created = createEventWithTimes(START, START.plusSeconds(1));
+
+        assertThat(eventRepository.count()).isEqualTo(eventsBefore + 1);
+        assertThat(eventService.getEvent(created.getId()).getEndTime()).isEqualTo(START.plusSeconds(1));
+    }
+
     private Event createEventWithDeadline(Instant deadline) {
         return eventService.createEvent("Acoustic night", 50, deadline, START, END, "ORG-01");
+    }
+
+    /** SR-2c: a valid deadline (one hour before the start), so only the start and end times are under test. */
+    private Event createEventWithTimes(Instant start, Instant end) {
+        return eventService.createEvent("Acoustic night", 50, start.minusSeconds(3600), start, end, "ORG-01");
     }
 }
