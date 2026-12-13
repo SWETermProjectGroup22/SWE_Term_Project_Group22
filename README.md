@@ -13,6 +13,7 @@ and attendance marking.
 | Egehan | Requirements Lead + Client Contact | @egehan-isik |
 | Yaren | Flow Manager + Quality | @yarenzgr |
 | Melisa | Domain Lead | @melisayilmazz |
+| Gökçe | API & Test Lead | @gokcecinoglu |
 
 ## Run locally
 
