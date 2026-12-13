@@ -44,10 +44,11 @@ public class RegistrationService {
                     "Student already has an entry for event " + eventId);
         }
         long registered = registrations.countByEventIdAndStatus(eventId, RegistrationStatus.REGISTERED);
-        if (registered >= event.getCapacity()) {
-            throw new DomainException("EVENT_FULL", "Event is full: " + eventId);
-        }
-        return registrations.save(new Registration(eventId, studentId, RegistrationStatus.REGISTERED, now));
+        // SR-4: never more Registered entries than capacity. SR-6: a request for a full event is waitlisted.
+        RegistrationStatus status = registered >= event.getCapacity()
+                ? RegistrationStatus.WAITLISTED
+                : RegistrationStatus.REGISTERED;
+        return registrations.save(new Registration(eventId, studentId, status, now));
     }
 
     public Registration cancel(UUID registrationId, Actor actor) {
@@ -73,11 +74,12 @@ public class RegistrationService {
 
     /**
      * SR-6: position of a Waitlisted entry on its event's waiting list (1 = next in line).
-     * Skeleton for the EVR-22 Red test; computed from (requested_at, request_seq) in Green.
+     * Computed from (requested_at, request_seq), not stored (decision of 13 Dec on EVR-22), so the
+     * entries behind a cancelled or promoted one move up without renumbering (A10).
      */
     @Transactional(readOnly = true)
     public int waitingListPosition(UUID registrationId) {
-        return 0;
+        return registrations.waitingListPosition(registrationId);
     }
 
     @Transactional(readOnly = true)

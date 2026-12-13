@@ -106,30 +106,31 @@ class EventRegistrationFlowIT {
     }
 
     /**
-     * AC3 (SR-4, SR-14): the same request is rejected while the event is full and accepted after a cancellation.
-     * SR-6 and SR-8 (EVR-22) replace the rejection: S-0003 is then waitlisted and promoted by the cancellation.
+     * AC3 (SR-4, SR-6): a request for a full event is waitlisted through the API and the place count
+     * does not change.
+     * Replaced in EVR-22 (SR-6): the original AC3 expected 409 EVENT_FULL for this request and then let
+     * S-0003 register again after a cancellation. With SR-6 the request is waitlisted, and a second
+     * request by S-0003 is a duplicate (SR-3). The freed place going to S-0003 is checked again by the
+     * SR-8 cycle of EVR-22 (promotion).
      */
     @Test
-    void placeFreedByACancellationCanBeTakenByAnotherStudent() throws Exception {
-        String first = register("S-0001");
+    void requestForAFullEventIsWaitlisted() throws Exception {
+        register("S-0001");
         clock.advance(Duration.ofMinutes(5));
         register("S-0002");
+        clock.advance(Duration.ofMinutes(5));
 
         requestRegistration("S-0003")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("EVENT_FULL"));
-        list().andExpect(jsonPath("$.length()").value(2)); // the rejected request stored nothing
-
-        cancel(first, "S-0001");
-        clock.advance(Duration.ofMinutes(5));
-        register("S-0003");
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.studentId").value("S-0003"))
+                .andExpect(jsonPath("$.status").value("WAITLISTED"));
 
         list()
                 .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].status").value("CANCELLED"))
+                .andExpect(jsonPath("$[0].status").value("REGISTERED"))
                 .andExpect(jsonPath("$[1].status").value("REGISTERED"))
                 .andExpect(jsonPath("$[2].studentId").value("S-0003"))
-                .andExpect(jsonPath("$[2].status").value("REGISTERED"));
+                .andExpect(jsonPath("$[2].status").value("WAITLISTED"));
     }
 
     // --- API calls ----------------------------------------------------------------------------
