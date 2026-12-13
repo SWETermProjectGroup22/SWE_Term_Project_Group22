@@ -1,5 +1,6 @@
 package com.grup22.eventreg.api;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationStatus;
 import com.grup22.eventreg.service.RegistrationService;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -56,11 +58,14 @@ public class RegistrationController {
 
     /**
      * Cancelling changes the entry's status; the row is never deleted, so this is a POST, not a DELETE.
-     * TODO EVR-19: the caller's identity (actorId, role) is added here when SR-7 (EVR-21) adds Actor
-     * to RegistrationService.cancel; until ADR-003 decides, as temporary query parameters.
+     * SR-7 (EVR-21): the service checks who the caller is.
+     * TODO EVR-19: the caller's identity (actorId, role) comes from temporary query parameters until
+     * ADR-003 is implemented.
      */
     @PostMapping("/api/registrations/{registrationId}/cancel")
-    public RegistrationResponse cancel(@PathVariable UUID registrationId) {
-        return RegistrationResponse.from(registrationService.cancel(registrationId));
+    public RegistrationResponse cancel(@PathVariable UUID registrationId,
+                                       @RequestParam String actorId,
+                                       @RequestParam Actor.Role role) {
+        return RegistrationResponse.from(registrationService.cancel(registrationId, new Actor(actorId, role)));
     }
 }

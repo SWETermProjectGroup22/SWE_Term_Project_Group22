@@ -136,6 +136,37 @@ class ApiErrorContractIT {
         assertThat(registrations.count()).isEqualTo(registrationsBefore);
     }
 
+    /** EVR-21: the caller's identity is required to cancel (temporary query parameters, TODO EVR-19). */
+    @Test
+    void cancellationWithoutActorIsRejectedAsValidationError() throws Exception {
+        String eventId = createEvent();
+        String registrationId = register(eventId, "S-0001");
+
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel").param("role", "STUDENT"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("Missing parameter actorId"));
+
+        assertThat(statusOf(eventId)).isEqualTo("REGISTERED");
+    }
+
+    // --- 403: caller not allowed --------------------------------------------------------------
+
+    /** SR-7 (EVR-21) through the API: another student cannot cancel S-0001's registration. */
+    @Test
+    void cancellationByAnotherStudentIsForbidden() throws Exception {
+        String eventId = createEvent();
+        String registrationId = register(eventId, "S-0001");
+
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
+                        .param("actorId", "S-0002").param("role", "STUDENT"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        assertThat(statusOf(eventId)).isEqualTo("REGISTERED");
+    }
+
     // --- 404: unknown resource ----------------------------------------------------------------
 
     @Test
@@ -206,8 +237,19 @@ class ApiErrorContractIT {
         return JsonPath.read(response, "$.id");
     }
 
-    private void register(String eventId, String studentId) throws Exception {
-        postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"" + studentId + "\"}")
-                .andExpect(status().isCreated());
+    private String register(String eventId, String studentId) throws Exception {
+        String response = postJson("/api/events/" + eventId + "/registrations",
+                "{\"studentId\": \"" + studentId + "\"}")
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+
+    /** Status of the only registration of the event, read through the API. */
+    private String statusOf(String eventId) throws Exception {
+        String response = mvc.perform(get("/api/events/" + eventId + "/registrations"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$[0].status");
     }
 }
