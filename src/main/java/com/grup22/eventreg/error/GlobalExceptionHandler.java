@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -13,7 +14,8 @@ import java.util.stream.Collectors;
 
 /**
  * SR-14 error contract (EVR-11): every error body is {"code", "message"}.
- * Invalid input -> 400, unknown resource -> 404, conflict with the current state -> 409.
+ * Invalid input -> 400, caller not allowed (SR-7, EVR-21) -> 403, unknown resource -> 404,
+ * conflict with the current state -> 409.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -29,6 +31,8 @@ public class GlobalExceptionHandler {
         HttpStatus status;
         if ("NOT_FOUND".equals(e.getCode())) {
             status = HttpStatus.NOT_FOUND;
+        } else if ("FORBIDDEN".equals(e.getCode())) {
+            status = HttpStatus.FORBIDDEN;
         } else if (CONFLICT_CODES.contains(e.getCode())) {
             status = HttpStatus.CONFLICT;
         } else {
@@ -51,6 +55,12 @@ public class GlobalExceptionHandler {
         // Only the parameter is named: the value sent by the caller is not echoed.
         return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                 "Invalid value for " + e.getName());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handle(MissingServletRequestParameterException e) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                "Missing parameter " + e.getParameterName());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
