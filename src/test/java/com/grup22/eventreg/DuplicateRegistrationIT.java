@@ -1,5 +1,6 @@
 package com.grup22.eventreg;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -66,7 +67,7 @@ class DuplicateRegistrationIT {
     @Test
     void requestAfterCancellationIsRejected() {
         Registration existing = registrationService.register(eventId, "S-0001");
-        registrationService.cancel(existing.getId());
+        registrationService.cancel(existing.getId(), new Actor("S-0001", Actor.Role.STUDENT));
 
         assertThatThrownBy(() -> registrationService.register(eventId, "S-0001"))
                 .isInstanceOf(DomainException.class)

@@ -1,5 +1,6 @@
 package com.grup22.eventreg;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -51,7 +52,7 @@ class FoundationIT {
         assertThat(registration.getStatus()).isEqualTo(RegistrationStatus.REGISTERED);
         assertThat(registration.getRequestedAt()).isEqualTo(clock.instant());
 
-        registrationService.cancel(registration.getId());
+        registrationService.cancel(registration.getId(), new Actor("S-0001", Actor.Role.STUDENT));
 
         assertThat(registrationService.listForEvent(event.getId()))
                 .singleElement()

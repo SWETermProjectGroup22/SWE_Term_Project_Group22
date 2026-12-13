@@ -39,3 +39,65 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Red | `a30f2f6`, tag `tdd/EVR-12-red`, [CI run 48395678562](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48395678562) (failure). Both rejection tests fail with "Expecting code to raise a throwable": the service stored a second entry for the same student and event, i.e. the rule was missing. `differentStudentIsAccepted` passed, so it was not a compile or environment error. |
 | Green | `028d287`, `register` throws `DomainException("DUPLICATE_REGISTRATION")` when the student already has any entry for the event (`existsByEventIdAndStudentId`, CANCELLED included per the 9 Dec decision); [CI run 48395904861](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48395904861) (success). |
 | Refactor | None: one guard and one derived repository query. The WAITLISTED case is added when SR-6 (EVR-22) is on main. |
+
+## EVR-14 · SR-2: reject an event whose registration deadline is not before its start time
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `EventDeadlineIT` (`rejectsAnEventWhoseDeadlineEqualsTheStartTime`, `rejectsAnEventWhoseDeadlineIsAfterTheStartTime`, `acceptsAnEventWhoseDeadlineIsOneSecondBeforeTheStartTime`) |
+| Author(s) | Egehan |
+| Red | `48fb5c2`, tag `tdd/EVR-14-red-sr2`, [CI run 48545942614](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48545942614) (failure). `Tests run: 3, Failures: 2`: both rejection tests fail with "Expecting code to raise a throwable". The code compiled and the accept test (deadline one second before the start) passed, so the failure was not a compile or environment error: `EventService.createEvent` stored events whose deadline was equal to or after the start time, i.e. the SR-2 rule was missing. |
+| Green | `91092f7`, guard `!registrationDeadline.isBefore(startTime)` -> `DomainException("DEADLINE_NOT_BEFORE_START")` before saving; [CI run 48546233317](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48546233317) (success), full suite `Tests run: 16, Failures: 0`. |
+| Refactor | None: one guard clause next to the SR-1 guard; no duplication or unclear naming. The second part of SR-2 (deadline later than the time of creation, SR-2b) is its own cycle. |
+
+## EVR-14 · SR-2b: reject an event whose registration deadline is not later than the time of creation
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `EventDeadlineIT` (`rejectsAnEventWhoseDeadlineIsTheTimeOfCreation`, `rejectsAnEventWhoseDeadlineIsBeforeTheTimeOfCreation`, `acceptsAnEventWhoseDeadlineIsOneSecondAfterTheTimeOfCreation`); time fixed with `TestClock` at 2026-12-10T09:00:00Z. Source: second part of SR-2 (domain rule, Requirements Lead, 9 Dec; Ambiguity Log A3), US-6 AC3 |
+| Author(s) | Egehan |
+| Red | `d2e6021`, tag `tdd/EVR-14-red-sr2b`, [CI run 48546929251](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48546929251) (failure). `EventDeadlineIT`: `Tests run: 6, Failures: 2`: the two new rejection tests fail with "Expecting code to raise a throwable". The new accept test and all 16 earlier tests passed, so it was not a compile or environment error: `createEvent` stored events whose deadline was the time of creation or earlier, i.e. the rule was missing. |
+| Green | `f1adbe8`, `EventService` gets the `Clock` bean; guard `!registrationDeadline.isAfter(clock.instant())` -> `DomainException("DEADLINE_IN_PAST")` before saving; [CI run 48547253430](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48547253430) (success), full suite `Tests run: 19, Failures: 0`. |
+| Refactor | `5065a42`, the SR-2 and SR-2b guards moved into one private method `checkRegistrationDeadline`; behaviour unchanged, [CI run 48547530233](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48547530233) (success), 19/19. |
+
+## EVR-14 · SR-5: reject a registration request received after the registration deadline
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `RegistrationDeadlineIT` (`rejectsARequestReceivedOneSecondAfterTheDeadline`, `acceptsARequestReceivedAtTheDeadlineInstant`, `acceptsARequestReceivedOneSecondBeforeTheDeadline`); time set with `TestClock`. Source: US-6 AC2; the deadline instant itself is accepted (working assumption A8, to be confirmed with the client on 13 Dec) |
+| Author(s) | Egehan |
+| Red | `e8f7302`, tag `tdd/EVR-14-red-sr5`, [CI run 48548305515](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548305515) (failure). `RegistrationDeadlineIT`: `Tests run: 3, Failures: 1`: the request one second after the deadline fails with "Expecting code to raise a throwable". Both accept tests and all 19 earlier tests passed, so it was not a compile or environment error: `register` stored a REGISTERED entry after the deadline, i.e. the rule was missing. |
+| Green | `ba78eeb`, `register` throws `DomainException("REGISTRATION_CLOSED")` when the clock is after the event's deadline, before the duplicate and capacity checks; [CI run 48548615631](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548615631) (success), full suite `Tests run: 22, Failures: 0`. |
+| Refactor | `a47f85e`, `register` reads the clock once: the instant checked against the deadline is the same instant stored as `requestedAt`; [CI run 48548892946](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48548892946) (success), 22/22. |
+| Note | The `TestClock` bean is shared by all test classes, so the test class puts the clock back after each test (`@AfterEach`); otherwise a later test that creates an event with an earlier deadline would fail depending on test order. |
+
+## EVR-11 · SR-14: invalid requests return an error code and message and do not change stored data
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-11, `ApiErrorContractIT` (9 tests: 400 `VALIDATION_ERROR` / `MALFORMED_REQUEST` / `CAPACITY_INVALID`, 404 `NOT_FOUND`, 409 `DUPLICATE_REGISTRATION` / `EVENT_FULL`; each checks status, code, a non-empty message and that the stored row count did not change) |
+| Author(s) | Gökçe |
+| Red | `25b91d8`, tag `tdd/EVR-11-red`, [CI run 48820363392](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48820363392) (failure). `Tests run: 9, Failures: 6, Errors: 1`: duplicate and full-event requests returned 400 instead of 409; an event without a title and a registration without `studentId` were accepted with 201; an event without a capacity threw a NullPointerException; unreadable JSON and a non-UUID id returned Spring's default 400 with no `code`. The `CAPACITY_INVALID` and `NOT_FOUND` tests passed and the 13 other tests stayed green, so the failure was not a compile or environment error: the API had no error contract for these cases. |
+| Green | `d159b98`, `@Valid` with `@NotBlank`/`@NotNull` on the request records (required fields = NOT NULL columns); `GlobalExceptionHandler` maps validation and type-mismatch errors to `VALIDATION_ERROR`, unreadable JSON to `MALFORMED_REQUEST` (parser detail not echoed), and `DUPLICATE_REGISTRATION`/`EVENT_FULL` to 409; [CI run 48821731616](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48821731616) (success), `Tests run: 22, Failures: 0`. |
+| Refactor | None: the handler already has one method per exception type and a shared `error(...)` helper; the conflict codes are a single named set, so new rule codes (SR-5, SR-7, SR-9, SR-11) are added in one place. |
+
+## EVR-14 · SR-2c: reject an event whose start time is not before its end time
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-14, `EventDeadlineIT` (`rejectsAnEventWhoseStartTimeEqualsTheEndTime`, `rejectsAnEventWhoseStartTimeIsAfterTheEndTime`, `acceptsAnEventWhoseEndTimeIsOneSecondAfterTheStartTime`). Source: domain rule (Requirements Lead, 11 Dec; Ambiguity and Assumption Log A18), raised in the PR #9 review |
+| Author(s) | Egehan |
+| Red | `df925d0`, tag `tdd/EVR-14-red-sr2c`, [CI run 48839897527](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48839897527) (failure). `EventDeadlineIT`: `Tests run: 9, Failures: 2`: both new rejection tests fail with "Expecting code to raise a throwable". The new accept test and all earlier tests passed, so it was not a compile or environment error: `createEvent` stored events whose start time was equal to or after the end time, i.e. the rule was missing. |
+| Green | `6e64967`, `createEvent` throws `DomainException("START_NOT_BEFORE_END")` when the start time is not before the end time, after the deadline checks; [CI run 48840103258](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48840103258) (success), full suite `Tests run: 25, Failures: 0`. |
+| Refactor | None: the check is one condition next to the other creation checks; no duplication to remove. |
+
+## EVR-21 · SR-7: only the owning student or an organizer of the event can cancel a registration
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-21, `CancelAuthorityIT` (`owningStudentCanCancel`, `organizerOfTheEventCanCancel`, `anotherStudentIsRejected`, `organizerOfAnotherEventIsRejected`). Source: US-5 AC3; boundaries from the team guide, Appendix C (another student and the organizer of another event are rejected) |
+| Author(s) | Yaren |
+| Red | `3c63a61`, tag `tdd/EVR-21-red`, [CI run 48861800046](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48861800046) (failure). `CancelAuthorityIT`: `Tests run: 4, Failures: 2, Errors: 0`: `anotherStudentIsRejected` and `organizerOfAnotherEventIsRejected` fail with "Expecting code to raise a throwable". The commit added `Actor(id, role)` and changed `cancel(UUID)` to `cancel(UUID, Actor)` without a check, so the code compiled; the two allowed cases and all earlier tests passed, so it was not a compile or environment error: `cancel` accepted a cancellation from anyone, i.e. the SR-7 rule was missing. |
+| Green | `d1a1bf8`, `cancel` throws `DomainException("FORBIDDEN")` unless the actor's id equals the registration's student id (owner) or the actor has the `ORGANIZER` role and its id equals the event's organizer id; the registration is changed only after the check. [CI run 48863806100](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48863806100) (success), full suite `Tests run: 26, Failures: 0`. |
+| Refactor | `331a631`, the SR-7 check moved into the private method `checkCancelAuthority`, so the later cancellation rules (SR-8, SR-9) can be added as named steps; behaviour unchanged, [CI run 48864572442](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48864572442) (success), 26/26. |
+| Note | Ownership is checked by id, not by the `STUDENT` role, so an organizer who registered as a participant (working assumption A19) can cancel their own entry. How the API identifies the caller is decided by EVR-19 (ADR-003). |
