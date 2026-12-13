@@ -1,7 +1,8 @@
 # ADR-002: Concurrency control for capacity, duplicates, waiting list and promotion
 
-**Status:** Proposed (10 Dec 2026, Melisa). To be decided by the team; the decision and its date are
-recorded here when accepted.
+**Status:** Accepted (13 Dec 2026). Proposed 10 Dec 2026 (Melisa). Option A decided by the whole team
+(Yaren, Melisa, Egehan, Gökçe, Ege) at Flow Review #1 on 13 Dec 2026, section 14 of the Confluence
+page "2026-12-13 Flow Review #1".
 
 **Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-5, SR-6, SR-8, SR-11, NFR-1, NFR-2; A5, A8, A9.
 
@@ -137,13 +138,17 @@ the rule that matters most if a code path forgets the lock.
   before the measurement, so the revisit rule can actually be checked.
 - If SR-5 is reworded, it refers to the instant the request is received, as in Decision point 4.
 - CR-1 (role-holder priority) changes *which* Waitlisted entry is promoted, not *how* it is
-  protected; it uses the same lock.
+  protected; it uses the same lock. The two CR-1 operations that move entries into extra places,
+  marking a role-holder (SR-16) and opening the extra places (SR-17), also lock the event row
+  first.
 
 ## Open points
 
-- Team approval of the option (planned: 13 Dec).
-- A5 (no re-registration after cancellation) and A8 (request at the exact deadline instant is
-  accepted) are asked to the client on 13 Dec; Decision points 2 and 4 follow the answers.
-- NFR-2 workload and environment: to be agreed with Gökçe.
+- Closed 13 Dec: team approval (Option A, see Status). A5 was kept after the client's answer and
+  A8 was confirmed by the client (client meeting #2, 13 Dec); Decision points 2 and 4 stay as
+  written.
+- NFR-2 workload and environment: proposed by Gökçe on PR #11 (13 Dec), with case (b) at 100
+  concurrent clients and an added case (c) for cancellations with promotion as answered on PR #11;
+  final when the NFR-2 owner (Gökçe) confirms.
 - Whether `request_seq` or a stored `position` is preferred for SR-6; to be agreed with the SR-6
   owner (EVR-22) so that SR-6 tests do not have to be rewritten.
