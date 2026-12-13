@@ -101,3 +101,13 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `d1a1bf8`, `cancel` throws `DomainException("FORBIDDEN")` unless the actor's id equals the registration's student id (owner) or the actor has the `ORGANIZER` role and its id equals the event's organizer id; the registration is changed only after the check. [CI run 48863806100](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48863806100) (success), full suite `Tests run: 26, Failures: 0`. |
 | Refactor | `331a631`, the SR-7 check moved into the private method `checkCancelAuthority`, so the later cancellation rules (SR-8, SR-9) can be added as named steps; behaviour unchanged, [CI run 48864572442](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/48864572442) (success), 26/26. |
 | Note | Ownership is checked by id, not by the `STUDENT` role, so an organizer who registered as a participant (working assumption A19) can cancel their own entry. How the API identifies the caller is decided by EVR-19 (ADR-003). |
+
+## EVR-35 · SR-15: a request without a valid login is rejected with 401 UNAUTHENTICATED (cycle 1)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-35 (EVR-19 split 1/2), `RoleAuthorizationIT` (`createEventWithoutLoginIsRejectedAsUnauthenticated`, `healthCheckStaysOpenWithoutLogin`). Source: SR-15, ADR-003, SR-14 error body; health check open for NFR-3 |
+| Author(s) | Ege |
+| Red | `291e410`, tag `tdd/EVR-35-red`, [CI run 49168738904](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49168738904) (failure). `RoleAuthorizationIT`: `Tests run: 2, Failures: 1`: `createEventWithoutLoginIsRejectedAsUnauthenticated` fails with `Status expected:<401> but was:<201>`. The code compiled, the health test and all earlier tests passed, so it was not a compile or environment error: an event was created without any login, i.e. the SR-15 rule was missing. |
+| Green | `db19b66`, Spring Security with stateless HTTP Basic and in-memory demo users (`SecurityConfig`; shared demo password from `DEMO_PASSWORD`); a request without a valid login gets 401 with `{"code": "UNAUTHENTICATED", "message"}`; `/actuator/health` and `/error` stay open. The existing MockMvc tests log in as ORG-01 (`TestLogin.asOrganizer()`); their assertions are unchanged. [CI run 49169318953](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49169318953) (success), full suite `Tests run: 47, Failures: 0`. |
+| Refactor | None in this cycle: the configuration is one class with one filter chain; the role rules (403 FORBIDDEN, cycle 2) will add the endpoint-role table there. |
