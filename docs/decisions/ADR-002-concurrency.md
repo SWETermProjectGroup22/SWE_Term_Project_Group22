@@ -3,7 +3,7 @@
 **Status:** Proposed (10 Dec 2026, Melisa). To be decided by the team; the decision and its date are
 recorded here when accepted.
 
-**Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-5, SR-6, SR-8, NFR-1, NFR-2; A5, A8, A9.
+**Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-5, SR-6, SR-8, SR-11, NFR-1, NFR-2; A5, A8, A9.
 
 ## Context
 
@@ -81,6 +81,16 @@ that read an old version fails at commit and is retried.
 1. `register` and `cancel` read the event with a pessimistic write lock before they check or change
    any entry of that event. Promotion (SR-8) happens inside the same transaction, while the lock is
    held.
+   **`cancel` decides only on state read after the lock.** `cancel` receives only a
+   `registrationId`, so it must find out which event to lock first. It reads only the `eventId` of
+   the entry (e.g. a query that returns the event id, not the managed entity), locks the event, and
+   then loads the registration **from the database** (a fresh query or `refresh`, not an object
+   already held in the persistence context) and **checks its state** before it changes anything.
+   An entry that is no longer Registered or Waitlisted (e.g. already Cancelled by a concurrent
+   request) is rejected as an invalid transition (SR-11, US-5 AC5), and nobody is promoted.
+   Without this, two concurrent cancellations of the same Registered entry can both see
+   REGISTERED, and each promotes a Waitlisted entry: capacity + 1 Registered (breaks SR-4 and
+   SR-8) although both took the lock (review of PR #11, 12 Dec).
 2. A Flyway migration adds `UNIQUE (event_id, student_id)` on `registration`. Because a cancelled
    student may not register again (SR-3, decision of 9 Dec), all statuses count, so a plain unique
    constraint matches the rule. If it is violated anyway, the error is translated to
@@ -108,10 +118,18 @@ the rule that matters most if a code path forgets the lock.
 
 - New migration `V2__…` (constraint, `request_seq`); `V1` is not edited.
 - `EventRepository` gets a locking read method; `RegistrationService.register` and `cancel` use it.
+  `RegistrationRepository` gets a read of the event id of an entry, used by `cancel` before the lock.
+- **Order of work:** promotion (SR-8, EVR-22) relies on the state check of SR-11 (Yaren) to reject
+  a second cancellation of the same entry. If promotion is merged before the SR-11 check is in
+  `cancel`, the double-cancel defect above is possible on `main`; so SR-11 goes first, or EVR-22
+  adds the state check itself and SR-11 extends it.
+- The concurrency card (EVR-26) also covers two concurrent cancellations of the same Registered
+  entry with two Waitlisted entries: exactly one is promoted, the second cancellation is rejected
+  (SR-11), and Registered never exceeds the capacity.
 - The NFR-1 test runs 100 requests in parallel threads against Testcontainers PostgreSQL. It cannot
   use the class-level `@Transactional` rollback of the other tests (each thread needs its own
   committed transaction), so it cleans up its own data.
-- The concurrency card (SR-4 concurrent part + NFR-1, with Gökçe) is written test-first: the
+- The concurrency card (EVR-26: SR-4 concurrent part + NFR-1, with Gökçe) is written test-first: the
   parallel test is Red on the current code (overbooking), then Green with the lock.
 - NFR-2 (p95 < 300 ms) is measured with the lock in place; if the threshold is missed, this ADR is
   revisited. The workload and environment for that measurement (in particular many concurrent
