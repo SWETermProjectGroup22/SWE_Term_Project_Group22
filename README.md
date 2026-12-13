@@ -14,6 +14,7 @@ and attendance marking.
 | Yaren | Flow Manager + Quality | @yarenzgr |
 | Melisa | Domain Lead | @melisayilmazz |
 | Gökçe | API & Test Lead | @gokcecinoglu |
+| Ege | DevOps / CI-CD Lead | @EgeKrts120 |
 
 ## Run locally
 
