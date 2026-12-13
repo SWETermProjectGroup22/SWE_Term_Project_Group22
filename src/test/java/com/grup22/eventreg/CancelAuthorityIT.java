@@ -25,7 +25,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Acceptance criterion (US-5 AC3): given a registration, when someone other than its student or
  * an organizer of the event tries to cancel it, then the request is rejected.
  * Boundary (team guide, Appendix C): another student and the organizer of another event are
- * rejected; a rejected request leaves the registration unchanged.
+ * rejected; a rejected request leaves the registration unchanged. Only an actor with the ORGANIZER
+ * role counts as the event's organizer (PR #14 review): the organizer's id with the STUDENT role is
+ * rejected.
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -75,6 +77,16 @@ class CancelAuthorityIT {
     void organizerOfAnotherEventIsRejected() {
         assertThatThrownBy(() ->
                 registrationService.cancel(registration.getId(), new Actor("ORG-02", Actor.Role.ORGANIZER)))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("FORBIDDEN");
+
+        assertThat(statusOfTheRegistration()).isEqualTo(RegistrationStatus.REGISTERED);
+    }
+
+    @Test
+    void organizerIdWithStudentRoleIsRejected() {
+        assertThatThrownBy(() ->
+                registrationService.cancel(registration.getId(), new Actor("ORG-01", Actor.Role.STUDENT)))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo("FORBIDDEN");
 
