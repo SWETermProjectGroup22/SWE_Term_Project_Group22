@@ -71,6 +71,15 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * SR-6: position of a Waitlisted entry on its event's waiting list (1 = next in line).
+     * Skeleton for the EVR-22 Red test; computed from (requested_at, request_seq) in Green.
+     */
+    @Transactional(readOnly = true)
+    public int waitingListPosition(UUID registrationId) {
+        return 0;
+    }
+
     @Transactional(readOnly = true)
     public List<Registration> listForEvent(UUID eventId) {
         eventService.getEvent(eventId);
