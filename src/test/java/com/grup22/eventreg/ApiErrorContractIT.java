@@ -195,21 +195,6 @@ class ApiErrorContractIT {
         assertThat(registrations.count()).isEqualTo(afterFirst);
     }
 
-    /** Valid while main rejects a full event (SR-4). SR-6 (EVR-22) replaces this with a WAITLISTED entry. */
-    @Test
-    void registrationForFullEventIsAConflict() throws Exception {
-        String eventId = createEvent(); // capacity 1
-        register(eventId, "S-0001");
-        long afterFirst = registrations.count();
-
-        postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"S-0002\"}")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("EVENT_FULL"))
-                .andExpect(jsonPath("$.message").isNotEmpty());
-
-        assertThat(registrations.count()).isEqualTo(afterFirst);
-    }
-
     /** SR-5 rule (EVR-14) through the API: a request one second after the deadline (VALID_EVENT). */
     @Test
     void registrationAfterTheDeadlineIsRejectedWithItsOwnCode() throws Exception {
