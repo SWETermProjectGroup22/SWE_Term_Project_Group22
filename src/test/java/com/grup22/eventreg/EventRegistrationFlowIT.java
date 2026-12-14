@@ -2,6 +2,7 @@ package com.grup22.eventreg;
 
 import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.RegistrationRepository;
+import com.grup22.eventreg.domain.RegistrationStatus;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -164,6 +166,46 @@ class EventRegistrationFlowIT {
                 .andExpect(jsonPath("$[2].position").value(1))
                 .andExpect(jsonPath("$[3].studentId").value("S-0004"))
                 .andExpect(jsonPath("$[3].position").value(2));
+    }
+
+    /**
+     * Review of PR #20 (Gökçe), SR-6 with A10: when a Waitlisted entry is cancelled, the entries behind
+     * it move up one place; the cancelled entry has no position. Checked through the API and in the
+     * stored data.
+     */
+    @Test
+    void entriesBehindACancelledWaitlistedEntryMoveUp() throws Exception {
+        register("S-0001");
+        register("S-0002");
+        clock.advance(Duration.ofMinutes(1));
+        String third = idOf(requestRegistration("S-0003").andExpect(jsonPath("$.position").value(1)));
+        clock.advance(Duration.ofMinutes(1));
+        String fourth = idOf(requestRegistration("S-0004").andExpect(jsonPath("$.position").value(2)));
+        clock.advance(Duration.ofMinutes(1));
+        String fifth = idOf(requestRegistration("S-0005").andExpect(jsonPath("$.position").value(3)));
+
+        cancel(third, "S-0003");
+
+        list()
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[2].id").value(third))
+                .andExpect(jsonPath("$[2].status").value("CANCELLED"))
+                .andExpect(jsonPath("$[2].position").doesNotExist())
+                .andExpect(jsonPath("$[3].id").value(fourth))
+                .andExpect(jsonPath("$[3].status").value("WAITLISTED"))
+                .andExpect(jsonPath("$[3].position").value(1))
+                .andExpect(jsonPath("$[4].id").value(fifth))
+                .andExpect(jsonPath("$[4].status").value("WAITLISTED"))
+                .andExpect(jsonPath("$[4].position").value(2));
+
+        // Stored state: the cancelled row is kept, the Registered entries are untouched.
+        UUID id = UUID.fromString(eventId);
+        assertThat(registrations.findById(UUID.fromString(third)).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CANCELLED);
+        assertThat(registrations.countByEventIdAndStatus(id, RegistrationStatus.REGISTERED)).isEqualTo(2);
+        assertThat(registrations.countByEventIdAndStatus(id, RegistrationStatus.WAITLISTED)).isEqualTo(2);
+        assertThat(registrations.waitingListPosition(UUID.fromString(fourth))).isEqualTo(1);
+        assertThat(registrations.waitingListPosition(UUID.fromString(fifth))).isEqualTo(2);
     }
 
     // --- API calls ----------------------------------------------------------------------------

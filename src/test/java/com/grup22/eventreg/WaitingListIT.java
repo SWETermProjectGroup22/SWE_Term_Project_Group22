@@ -81,6 +81,24 @@ class WaitingListIT {
         assertThat(registrationService.waitingListPosition(fourth.getId())).isEqualTo(2);
     }
 
+    /**
+     * Review of PR #20 (Gökçe): the request time decides the order, not the order in which the rows
+     * were stored. The later request is handled first, so an order by request_seq alone would give
+     * the opposite positions.
+     */
+    @Test
+    void positionFollowsRequestTimeEvenWhenTheLaterRequestIsHandledFirst() {
+        clock.setTo(TEST_START.plus(Duration.ofMinutes(5)));
+        Registration laterRequest = registrationService.register(eventId, "S-0003");
+        clock.setTo(TEST_START.plus(Duration.ofMinutes(1)));
+        Registration earlierRequest = registrationService.register(eventId, "S-0004");
+
+        assertThat(laterRequest.getStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
+        assertThat(earlierRequest.getStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
+        assertThat(registrationService.waitingListPosition(earlierRequest.getId())).isEqualTo(1);
+        assertThat(registrationService.waitingListPosition(laterRequest.getId())).isEqualTo(2);
+    }
+
     @Test
     void requestsWithTheSameRequestTimeKeepTheOrderInWhichTheyWereHandled() {
         // The clock does not move: all three requests have the same request time (A9).
