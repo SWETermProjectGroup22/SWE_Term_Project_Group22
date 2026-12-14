@@ -19,6 +19,7 @@ import static com.grup22.eventreg.TestLogin.asOrganizer;
 import static com.grup22.eventreg.TestLogin.asStudent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -119,13 +120,13 @@ class RoleAuthorizationIT {
         createEventAsOrganizer();
     }
 
-    /** A19: an organizer may register as a participant. */
+    /** A19: an organizer may register themselves as a participant (ORG-01 logs in and registers ORG-01). */
     @Test
     void organizerCanRegisterForAnEvent() throws Exception {
         String eventId = createEventAsOrganizer();
 
         mvc.perform(post("/api/events/" + eventId + "/registrations").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentId\": \"ORG-02\"}").with(asOrganizer()))
+                        .content("{\"studentId\": \"ORG-01\"}").with(asOrganizer()))
                 .andExpect(status().isCreated());
     }
 
@@ -138,12 +139,94 @@ class RoleAuthorizationIT {
                 .andExpect(status().isCreated());
     }
 
+    // --- allowed rows of the role table, one test per row and role (coverage, PR #22 review) ----
+
+    @Test
+    void organizerCanViewAnEvent() throws Exception {
+        String eventId = createEventAsOrganizer();
+
+        mvc.perform(get("/api/events/" + eventId).with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(eventId));
+    }
+
+    @Test
+    void studentCanViewAnEvent() throws Exception {
+        String eventId = createEventAsOrganizer();
+
+        mvc.perform(get("/api/events/" + eventId).with(asStudent("S-0001")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(eventId));
+    }
+
+    @Test
+    void organizerCanSeeTheRegistrationList() throws Exception {
+        String eventId = createEventAsOrganizer();
+        registerAs("S-0001", eventId);
+
+        mvc.perform(get("/api/events/" + eventId + "/registrations").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].studentId").value("S-0001"));
+    }
+
+    /**
+     * The role table lets a student call cancel; ownership (SR-7) is checked in the service.
+     * Bridge until EVR-36: actorId/role still come from query parameters and must match the login here.
+     */
+    @Test
+    void studentCanCancelTheirOwnRegistration() throws Exception {
+        String eventId = createEventAsOrganizer();
+        String registrationId = registerAs("S-0001", eventId);
+
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
+                        .param("actorId", "S-0001").param("role", "STUDENT").with(asStudent("S-0001")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    /** Organizer ORG-01 cancels a registration for their own event (SR-7). Same bridge as above. */
+    @Test
+    void organizerCanCancelARegistrationForTheirEvent() throws Exception {
+        String eventId = createEventAsOrganizer();
+        String registrationId = registerAs("S-0001", eventId);
+
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
+                        .param("actorId", "ORG-01").param("role", "ORGANIZER").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
     /** Deny by default: a path that is not in the role table, here the actuator info endpoint. */
     @Test
     void pathOutsideTheRoleTableIsDeniedEvenToAnOrganizer() throws Exception {
         mvc.perform(get("/actuator/info").with(asOrganizer()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    /** Deny by default also protects writes: a method that is not in the table changes no data. */
+    @Test
+    void writeOutsideTheRoleTableIsDeniedAndChangesNoData() throws Exception {
+        String eventId = createEventAsOrganizer();
+        String registrationId = registerAs("S-0001", eventId);
+
+        mvc.perform(delete("/api/registrations/" + registrationId).with(asOrganizer()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mvc.perform(get("/api/events/" + eventId + "/registrations").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(registrationId))
+                .andExpect(jsonPath("$[0].status").value("REGISTERED"));
+    }
+
+    private String registerAs(String studentId, String eventId) throws Exception {
+        String response = mvc.perform(post("/api/events/" + eventId + "/registrations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\": \"" + studentId + "\"}").with(asStudent(studentId)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
     }
 
     private String createEventAsOrganizer() throws Exception {
