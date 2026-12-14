@@ -2,6 +2,7 @@ package com.grup22.eventreg;
 
 import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.RegistrationRepository;
+import com.grup22.eventreg.domain.RegistrationStatus;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static com.grup22.eventreg.TestLogin.asOrganizer;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -107,30 +109,104 @@ class EventRegistrationFlowIT {
     }
 
     /**
-     * AC3 (SR-4, SR-14): the same request is rejected while the event is full and accepted after a cancellation.
-     * SR-6 and SR-8 (EVR-22) replace the rejection: S-0003 is then waitlisted and promoted by the cancellation.
+     * AC3 (SR-4, SR-6): a request for a full event is waitlisted through the API and the place count
+     * does not change.
+     * Replaced in EVR-22 (SR-6): the original AC3 expected 409 EVENT_FULL for this request and then let
+     * S-0003 register again after a cancellation. With SR-6 the request is waitlisted, and a second
+     * request by S-0003 is a duplicate (SR-3). The freed place going to S-0003 is checked again by the
+     * SR-8 cycle (promotion), split from EVR-22 to EVR-49 on 14 Dec.
      */
     @Test
-    void placeFreedByACancellationCanBeTakenByAnotherStudent() throws Exception {
-        String first = register("S-0001");
+    void requestForAFullEventIsWaitlisted() throws Exception {
+        register("S-0001");
         clock.advance(Duration.ofMinutes(5));
         register("S-0002");
+        clock.advance(Duration.ofMinutes(5));
 
         requestRegistration("S-0003")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("EVENT_FULL"));
-        list().andExpect(jsonPath("$.length()").value(2)); // the rejected request stored nothing
-
-        cancel(first, "S-0001");
-        clock.advance(Duration.ofMinutes(5));
-        register("S-0003");
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.studentId").value("S-0003"))
+                .andExpect(jsonPath("$.status").value("WAITLISTED"))
+                .andExpect(jsonPath("$.position").value(1));
 
         list()
                 .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].status").value("CANCELLED"))
+                .andExpect(jsonPath("$[0].status").value("REGISTERED"))
                 .andExpect(jsonPath("$[1].status").value("REGISTERED"))
                 .andExpect(jsonPath("$[2].studentId").value("S-0003"))
-                .andExpect(jsonPath("$[2].status").value("REGISTERED"));
+                .andExpect(jsonPath("$[2].status").value("WAITLISTED"))
+                .andExpect(jsonPath("$[2].position").value(1));
+    }
+
+    /**
+     * EVR-22, US-8 AC1 (SR-6): the response to a request states Registered, or Waitlisted with the
+     * position, so the student knows the outcome at once. A Registered entry has no position.
+     * Decision of 13 Dec (EVR-22): the API returns the computed position for Waitlisted entries.
+     */
+    @Test
+    void waitlistedRequestsAreToldTheirPositionInOrderOfRequestTime() throws Exception {
+        register("S-0001");
+        register("S-0002");
+        clock.advance(Duration.ofMinutes(1));
+
+        requestRegistration("S-0003")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("WAITLISTED"))
+                .andExpect(jsonPath("$.position").value(1));
+        clock.advance(Duration.ofMinutes(1));
+        requestRegistration("S-0004")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("WAITLISTED"))
+                .andExpect(jsonPath("$.position").value(2));
+
+        list()
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].position").doesNotExist())
+                .andExpect(jsonPath("$[1].position").doesNotExist())
+                .andExpect(jsonPath("$[2].studentId").value("S-0003"))
+                .andExpect(jsonPath("$[2].position").value(1))
+                .andExpect(jsonPath("$[3].studentId").value("S-0004"))
+                .andExpect(jsonPath("$[3].position").value(2));
+    }
+
+    /**
+     * Review of PR #20 (Gökçe), SR-6 with A10: when a Waitlisted entry is cancelled, the entries behind
+     * it move up one place; the cancelled entry has no position. Checked through the API and in the
+     * stored data.
+     */
+    @Test
+    void entriesBehindACancelledWaitlistedEntryMoveUp() throws Exception {
+        register("S-0001");
+        register("S-0002");
+        clock.advance(Duration.ofMinutes(1));
+        String third = idOf(requestRegistration("S-0003").andExpect(jsonPath("$.position").value(1)));
+        clock.advance(Duration.ofMinutes(1));
+        String fourth = idOf(requestRegistration("S-0004").andExpect(jsonPath("$.position").value(2)));
+        clock.advance(Duration.ofMinutes(1));
+        String fifth = idOf(requestRegistration("S-0005").andExpect(jsonPath("$.position").value(3)));
+
+        cancel(third, "S-0003");
+
+        list()
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[2].id").value(third))
+                .andExpect(jsonPath("$[2].status").value("CANCELLED"))
+                .andExpect(jsonPath("$[2].position").doesNotExist())
+                .andExpect(jsonPath("$[3].id").value(fourth))
+                .andExpect(jsonPath("$[3].status").value("WAITLISTED"))
+                .andExpect(jsonPath("$[3].position").value(1))
+                .andExpect(jsonPath("$[4].id").value(fifth))
+                .andExpect(jsonPath("$[4].status").value("WAITLISTED"))
+                .andExpect(jsonPath("$[4].position").value(2));
+
+        // Stored state: the cancelled row is kept, the Registered entries are untouched.
+        UUID id = UUID.fromString(eventId);
+        assertThat(registrations.findById(UUID.fromString(third)).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CANCELLED);
+        assertThat(registrations.countByEventIdAndStatus(id, RegistrationStatus.REGISTERED)).isEqualTo(2);
+        assertThat(registrations.countByEventIdAndStatus(id, RegistrationStatus.WAITLISTED)).isEqualTo(2);
+        assertThat(registrations.waitingListPosition(UUID.fromString(fourth))).isEqualTo(1);
+        assertThat(registrations.waitingListPosition(UUID.fromString(fifth))).isEqualTo(2);
     }
 
     // --- API calls ----------------------------------------------------------------------------
