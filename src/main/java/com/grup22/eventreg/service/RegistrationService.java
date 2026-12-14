@@ -60,11 +60,19 @@ public class RegistrationService {
     }
 
     /**
-     * SR-16 (CR-1): an Organizer marks an entry as a role-holder.
-     * Skeleton for the Red run of EVR-28: the behaviour is added test-first.
+     * SR-16 (CR-1): an Organizer marks an entry as a role-holder. Any Organizer may mark, not only
+     * the organizer of the event (direction team, same standing: 13 Dec, G17). A Student is
+     * rejected with FORBIDDEN and the entry does not change (AC4).
      */
     public Registration markRoleHolder(UUID registrationId, Actor actor) {
-        return null;
+        Registration registration = registrations.findById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        if (actor.role() != Actor.Role.ORGANIZER) {
+            throw new DomainException("FORBIDDEN",
+                    "Only an Organizer can mark a role-holder on registration " + registrationId);
+        }
+        registration.markAsRoleHolder();
+        return registration;
     }
 
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */

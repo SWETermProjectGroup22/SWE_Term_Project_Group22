@@ -61,4 +61,12 @@ public class Registration {
     public RegistrationStatus getStatus() { return status; }
     public Instant getRequestedAt() { return requestedAt; }
     public boolean isRoleHolder() { return roleHolder; }
+
+    /**
+     * SR-16: marks the entry as a role-holder. The status does not change: a Registered entry keeps
+     * its place (AC3). Taking a free extra place (AC1) is added with the extra quota (EVR-27).
+     */
+    public void markAsRoleHolder() {
+        this.roleHolder = true;
+    }
 }
