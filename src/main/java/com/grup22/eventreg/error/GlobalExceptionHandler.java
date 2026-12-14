@@ -1,5 +1,6 @@
 package com.grup22.eventreg.error;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,10 +43,30 @@ public class GlobalExceptionHandler {
         return error(status, e.getCode(), e.getMessage());
     }
 
-    /** EVR-26 Part B (ADR-002 Decision point 2): skeleton, translation added test-first. */
+    /** Unique constraint of V3 on (event_id, student_id): one entry per student and event (SR-3, A5). */
+    static final String EVENT_STUDENT_CONSTRAINT = "uq_registration_event_student";
+
+    /**
+     * EVR-26 Part B (ADR-002 Decision point 2): if the unique constraint is violated anyway, the caller
+     * gets the same answer as for the service check (SR-3). Other integrity violations are not duplicates
+     * and are rethrown.
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handle(DataIntegrityViolationException e) {
+        if (violatedConstraint(e).equalsIgnoreCase(EVENT_STUDENT_CONSTRAINT)) {
+            return error(HttpStatus.CONFLICT, "DUPLICATE_REGISTRATION",
+                    "Student already has an entry for this event");
+        }
         throw e;
+    }
+
+    private static String violatedConstraint(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                return violation.getConstraintName();
+            }
+        }
+        return "";
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
