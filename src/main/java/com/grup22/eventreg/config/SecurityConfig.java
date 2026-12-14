@@ -55,7 +55,6 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/events").hasRole(ORGANIZER)
-                        // Role still to be confirmed by the Requirements Lead (EVR-35 card).
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}").hasAnyRole(ORGANIZER, STUDENT)
                         .requestMatchers(HttpMethod.POST, "/api/events/{eventId}/registrations").hasAnyRole(ORGANIZER, STUDENT)
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}/registrations").hasRole(ORGANIZER)
