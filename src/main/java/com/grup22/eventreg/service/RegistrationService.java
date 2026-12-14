@@ -52,8 +52,7 @@ public class RegistrationService {
     }
 
     public Registration cancel(UUID registrationId, Actor actor) {
-        Registration registration = registrations.findById(registrationId)
-                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        Registration registration = findRegistration(registrationId);
         checkCancelAuthority(registration, actor);
         registration.cancel();
         return registration;
@@ -65,14 +64,19 @@ public class RegistrationService {
      * rejected with FORBIDDEN and the entry does not change (AC4).
      */
     public Registration markRoleHolder(UUID registrationId, Actor actor) {
-        Registration registration = registrations.findById(registrationId)
-                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        Registration registration = findRegistration(registrationId);
         if (actor.role() != Actor.Role.ORGANIZER) {
             throw new DomainException("FORBIDDEN",
                     "Only an Organizer can mark a role-holder on registration " + registrationId);
         }
         registration.markAsRoleHolder();
         return registration;
+    }
+
+    /** An unknown registration id is answered with NOT_FOUND (SR-14). */
+    private Registration findRegistration(UUID registrationId) {
+        return registrations.findById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
     }
 
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
