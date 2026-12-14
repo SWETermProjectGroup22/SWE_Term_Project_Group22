@@ -28,6 +28,7 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
+		<jacoco.version>0.8.16</jacoco.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -129,6 +130,37 @@
 						</goals>
 					</execution>
 				</executions>
+			</plugin>
+			<!-- Code coverage (EVR-37). prepare-agent sets the argLine property, which surefire and
+			     failsafe both pass to the test JVM, so unit and integration tests write to the same
+			     target/jacoco.exec. If an argLine is ever configured here, write it as
+			     "@{argLine} ..." so the agent is not dropped. The report runs in post-integration-test,
+			     before failsafe:verify can fail the build, so a red run still has a coverage report. -->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<phase>post-integration-test</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+			<!-- HTML test reports from the surefire/failsafe XML (CI runs report-only goals) -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-report-plugin</artifactId>
+				<version>${maven-surefire-plugin.version}</version>
 			</plugin>
 		</plugins>
 	</build>

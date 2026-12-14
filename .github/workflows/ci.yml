@@ -21,7 +21,48 @@ jobs:
       - name: Build, unit tests and integration tests
         run: ./mvnw -B verify
 
-      - name: Publish test reports
+      # Readable HTML pages from the surefire/failsafe XML; runs on a red build too
+      - name: HTML test reports
+        if: always()
+        run: ./mvnw -B -q surefire-report:report-only surefire-report:failsafe-report-only -DlinkXRef=false
+
+      - name: Test and coverage summary
+        if: always()
+        run: |
+          {
+            echo "## Tests"
+            echo "| Suite | Run | Failures | Errors | Skipped |"
+            echo "|---|---|---|---|---|"
+            for suite in surefire failsafe; do
+              dir="target/${suite}-reports"
+              if ls "$dir"/TEST-*.xml >/dev/null 2>&1; then
+                grep -h -o '<testsuite [^>]*>' "$dir"/TEST-*.xml | awk -v s="$suite" '
+                  { for (i = 1; i <= NF; i++) if (split($i, kv, "=") == 2) { gsub(/"/, "", kv[2]); v[kv[1]] += kv[2] } }
+                  END { printf "| %s | %d | %d | %d | %d |\n", s, v["tests"], v["failures"], v["errors"], v["skipped"] }'
+              else
+                echo "| $suite | 0 | - | - | - |"
+              fi
+            done
+            echo
+            echo "## Coverage (JaCoCo, unit + integration tests)"
+            csv=target/site/jacoco/jacoco.csv
+            if [ -f "$csv" ]; then
+              awk -F, 'NR > 1 { im += $4; ic += $5; bm += $6; bc += $7; lm += $8; lc += $9 }
+                END {
+                  print "| Counter | Covered | Total | % |"
+                  print "|---|---|---|---|"
+                  printf "| Lines | %d | %d | %.1f |\n", lc, lc + lm, (lc + lm) ? 100 * lc / (lc + lm) : 0
+                  printf "| Branches | %d | %d | %.1f |\n", bc, bc + bm, (bc + bm) ? 100 * bc / (bc + bm) : 0
+                  printf "| Instructions | %d | %d | %.1f |\n", ic, ic + im, (ic + im) ? 100 * ic / (ic + im) : 0
+                }' "$csv"
+              echo
+              echo "Full report: artifact \`test-reports-${GITHUB_SHA}\`, \`site/jacoco/index.html\`."
+            else
+              echo "No coverage report (the build stopped before the integration tests)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish test and coverage reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -29,3 +70,5 @@ jobs:
           path: |
             target/surefire-reports/
             target/failsafe-reports/
+            target/reports/
+            target/site/jacoco/
