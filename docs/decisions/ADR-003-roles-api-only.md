@@ -1,8 +1,8 @@
 # ADR-003: Two in-memory roles with HTTP Basic, API only
 
 **Status:** Accepted (12 Dec 2026). Proposed 10 Dec 2026 by Ege; reviewed by Melisa (architecture
-owner) and Yaren. The register rule in Decision point 3 rests on A19, a working assumption to be
-confirmed with the client on 13 Dec.
+owner) and Yaren. The register rule in Decision point 3 rests on A19, which the client confirmed
+on 13 Dec 2026 (client meeting #2, G18).
 
 **Jira:** EVR-19 (role authorization). **Related requirements:** SR-7, SR-10, SR-12, SR-14, SR-15, US-1; A12, A19.
 
@@ -40,8 +40,8 @@ fixed set of in-memory users.
 3. **Two layers of checks.**
    - *Role* checks (which role may call an operation) are configured in the security filter chain,
      following SR-15: create event → `ORGANIZER` (US-1, UR-1); register → `ORGANIZER` or `STUDENT`
-     (A19: an organizer may register as a participant for any event, including their own; working
-     assumption until 13 Dec); registration list, organizer summary and mark attendance →
+     (A19: an organizer may register as a participant for any event, including their own;
+     confirmed by the client on 13 Dec, G18); registration list, organizer summary and mark attendance →
      `ORGANIZER` (US-12, UR-6, SR-10).
    - *Ownership* checks that need stored data (the owner of the registration, the organizer of this
      event: SR-7, SR-10, SR-12) are done in the service layer. Services receive the actor as a
@@ -115,6 +115,6 @@ configuration class.
   final report.
 - The role rules are recorded as a requirement, SR-15 (role authorization) in the SRS, confirmed
   by the Requirements Lead on 11 Dec: a request whose role is not allowed is rejected with `403
-  FORBIDDEN` and changes no data. The register rule rests on A19; if the client does not confirm
-  it on 13 Dec, SR-15 and Decision point 3 change through the Requirement Change Log and this ADR
-  is updated.
+  FORBIDDEN` and changes no data. The register rule rests on A19, which the client confirmed on
+  13 Dec (G18), so Decision point 3 stays as written. A later change to it goes through the
+  Requirement Change Log and this ADR is updated.
