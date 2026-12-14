@@ -32,12 +32,17 @@ public class RegistrationController {
     public record RegisterRequest(@NotBlank String studentId) {
     }
 
+    /**
+     * {@code position} is the place on the waiting list (1 = next in line) for a Waitlisted entry and
+     * null for any other status (US-8 AC1; decision of 13 Dec on EVR-22: computed, not stored).
+     */
     public record RegistrationResponse(UUID id, UUID eventId, String studentId,
-                                       RegistrationStatus status, Instant requestedAt) {
+                                       RegistrationStatus status, Instant requestedAt, Integer position) {
 
-        static RegistrationResponse from(Registration registration) {
+        static RegistrationResponse from(Registration registration, Integer position) {
             return new RegistrationResponse(registration.getId(), registration.getEventId(),
-                    registration.getStudentId(), registration.getStatus(), registration.getRequestedAt());
+                    registration.getStudentId(), registration.getStatus(), registration.getRequestedAt(),
+                    position);
         }
     }
 
@@ -46,13 +51,13 @@ public class RegistrationController {
                                                          @Valid @RequestBody RegisterRequest request) {
         Registration registration = registrationService.register(eventId, request.studentId());
         return ResponseEntity.created(URI.create("/api/registrations/" + registration.getId()))
-                .body(RegistrationResponse.from(registration));
+                .body(toResponse(registration));
     }
 
     @GetMapping("/api/events/{eventId}/registrations")
     public List<RegistrationResponse> list(@PathVariable UUID eventId) {
         return registrationService.listForEvent(eventId).stream()
-                .map(RegistrationResponse::from)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -66,6 +71,13 @@ public class RegistrationController {
     public RegistrationResponse cancel(@PathVariable UUID registrationId,
                                        @RequestParam String actorId,
                                        @RequestParam Actor.Role role) {
-        return RegistrationResponse.from(registrationService.cancel(registrationId, new Actor(actorId, role)));
+        return toResponse(registrationService.cancel(registrationId, new Actor(actorId, role)));
+    }
+
+    private RegistrationResponse toResponse(Registration registration) {
+        Integer position = registration.getStatus() == RegistrationStatus.WAITLISTED
+                ? registrationService.waitingListPosition(registration.getId())
+                : null;
+        return RegistrationResponse.from(registration, position);
     }
 }
