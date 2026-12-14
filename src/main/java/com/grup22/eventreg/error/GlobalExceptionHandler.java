@@ -1,5 +1,6 @@
 package com.grup22.eventreg.error;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -39,6 +40,12 @@ public class GlobalExceptionHandler {
             status = HttpStatus.BAD_REQUEST;
         }
         return error(status, e.getCode(), e.getMessage());
+    }
+
+    /** EVR-26 Part B (ADR-002 Decision point 2): skeleton, translation added test-first. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handle(DataIntegrityViolationException e) {
+        throw e;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
