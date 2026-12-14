@@ -111,7 +111,7 @@ class EventRegistrationFlowIT {
      * Replaced in EVR-22 (SR-6): the original AC3 expected 409 EVENT_FULL for this request and then let
      * S-0003 register again after a cancellation. With SR-6 the request is waitlisted, and a second
      * request by S-0003 is a duplicate (SR-3). The freed place going to S-0003 is checked again by the
-     * SR-8 cycle of EVR-22 (promotion).
+     * SR-8 cycle (promotion), split from EVR-22 to EVR-49 on 14 Dec.
      */
     @Test
     void requestForAFullEventIsWaitlisted() throws Exception {
@@ -123,14 +123,47 @@ class EventRegistrationFlowIT {
         requestRegistration("S-0003")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.studentId").value("S-0003"))
-                .andExpect(jsonPath("$.status").value("WAITLISTED"));
+                .andExpect(jsonPath("$.status").value("WAITLISTED"))
+                .andExpect(jsonPath("$.position").value(1));
 
         list()
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].status").value("REGISTERED"))
                 .andExpect(jsonPath("$[1].status").value("REGISTERED"))
                 .andExpect(jsonPath("$[2].studentId").value("S-0003"))
-                .andExpect(jsonPath("$[2].status").value("WAITLISTED"));
+                .andExpect(jsonPath("$[2].status").value("WAITLISTED"))
+                .andExpect(jsonPath("$[2].position").value(1));
+    }
+
+    /**
+     * EVR-22, US-8 AC1 (SR-6): the response to a request states Registered, or Waitlisted with the
+     * position, so the student knows the outcome at once. A Registered entry has no position.
+     * Decision of 13 Dec (EVR-22): the API returns the computed position for Waitlisted entries.
+     */
+    @Test
+    void waitlistedRequestsAreToldTheirPositionInOrderOfRequestTime() throws Exception {
+        register("S-0001");
+        register("S-0002");
+        clock.advance(Duration.ofMinutes(1));
+
+        requestRegistration("S-0003")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("WAITLISTED"))
+                .andExpect(jsonPath("$.position").value(1));
+        clock.advance(Duration.ofMinutes(1));
+        requestRegistration("S-0004")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("WAITLISTED"))
+                .andExpect(jsonPath("$.position").value(2));
+
+        list()
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].position").doesNotExist())
+                .andExpect(jsonPath("$[1].position").doesNotExist())
+                .andExpect(jsonPath("$[2].studentId").value("S-0003"))
+                .andExpect(jsonPath("$[2].position").value(1))
+                .andExpect(jsonPath("$[3].studentId").value("S-0004"))
+                .andExpect(jsonPath("$[3].position").value(2));
     }
 
     // --- API calls ----------------------------------------------------------------------------
