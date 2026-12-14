@@ -137,7 +137,7 @@ class ApiErrorContractIT {
         assertThat(registrations.count()).isEqualTo(registrationsBefore);
     }
 
-    /** EVR-21: the caller's identity is required to cancel (temporary query parameters, TODO EVR-19). */
+    /** EVR-21: the caller's identity is required to cancel (temporary query parameters, TODO EVR-36). */
     @Test
     void cancellationWithoutActorIsRejectedAsValidationError() throws Exception {
         String eventId = createEvent();

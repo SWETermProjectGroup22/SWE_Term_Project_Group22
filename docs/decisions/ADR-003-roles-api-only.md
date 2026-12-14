@@ -29,8 +29,9 @@ Whatever the API accepts as identity is what a tester or a malicious caller can 
 **C: Spring Security HTTP Basic with in-memory users.** Use Spring Security with HTTP Basic and a
 fixed set of in-memory users.
 
-1. **Users.** A small fixed list of synthetic demo users, for example `organizer1`, `organizer2`
-   (role `ORGANIZER`) and `student1` to `student3` (role `STUDENT`). Passwords come from
+1. **Users.** A small fixed list of synthetic demo users, `ORG-01`, `ORG-02`
+   (role `ORGANIZER`) and `S-0001` to `S-0003` (role `STUDENT`). The user names are the ids the API
+   already uses, so EVR-36 can take the actor id from the login without a mapping. Passwords come from
    environment variables, with synthetic values in `.env.example`; `.env` is never committed.
    No real names, student numbers or e-mail addresses.
 2. **Identity comes from the login only.** The authenticated user name is the actor id. When an

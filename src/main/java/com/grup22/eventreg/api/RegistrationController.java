@@ -59,8 +59,10 @@ public class RegistrationController {
     /**
      * Cancelling changes the entry's status; the row is never deleted, so this is a POST, not a DELETE.
      * SR-7 (EVR-21): the service checks who the caller is.
-     * TODO EVR-19: the caller's identity (actorId, role) comes from temporary query parameters until
-     * ADR-003 is implemented.
+     * TODO EVR-36 (before the 22 Dec code freeze): the caller's identity (actorId, role) still comes
+     * from temporary query parameters. EVR-35 only checks that the caller is logged in with a role that
+     * may cancel, so a logged-in student can still send another actorId or role=ORGANIZER here.
+     * ADR-003 point 2: take the actor from the login instead; this must not reach the demo.
      */
     @PostMapping("/api/registrations/{registrationId}/cancel")
     public RegistrationResponse cancel(@PathVariable UUID registrationId,

@@ -146,7 +146,7 @@ class EventRegistrationFlowIT {
         return postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"" + studentId + "\"}");
     }
 
-    /** The owning student cancels. EVR-19 replaces the temporary parameters; only this method changes then. */
+    /** The owning student cancels. EVR-36 replaces the temporary parameters; only this method changes then. */
     private void cancel(String registrationId, String studentId) throws Exception {
         mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
                         .param("actorId", studentId).param("role", "STUDENT").with(asOrganizer()))
