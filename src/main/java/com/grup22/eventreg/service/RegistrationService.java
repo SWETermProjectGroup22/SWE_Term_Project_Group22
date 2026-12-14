@@ -59,6 +59,14 @@ public class RegistrationService {
         return registration;
     }
 
+    /**
+     * SR-16 (CR-1): an Organizer marks an entry as a role-holder.
+     * Skeleton for the Red run of EVR-28: the behaviour is added test-first.
+     */
+    public Registration markRoleHolder(UUID registrationId, Actor actor) {
+        return null;
+    }
+
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
     private void checkCancelAuthority(Registration registration, Actor actor) {
         Event event = eventService.getEvent(registration.getEventId());

@@ -34,6 +34,10 @@ public class Registration {
     @Column(name = "requested_at", nullable = false)
     private Instant requestedAt;
 
+    /** SR-16 (CR-1): set by an Organizer; false for every new entry. */
+    @Column(name = "role_holder", nullable = false)
+    private boolean roleHolder;
+
     protected Registration() {
         // for JPA
     }
@@ -56,4 +60,5 @@ public class Registration {
     public String getStudentId() { return studentId; }
     public RegistrationStatus getStatus() { return status; }
     public Instant getRequestedAt() { return requestedAt; }
+    public boolean isRoleHolder() { return roleHolder; }
 }
