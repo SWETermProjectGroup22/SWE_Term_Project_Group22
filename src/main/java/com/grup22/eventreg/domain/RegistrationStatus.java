@@ -6,5 +6,13 @@ public enum RegistrationStatus {
     WAITLISTED,
     CANCELLED,
     ATTENDED,
-    NO_SHOW
+    NO_SHOW;
+
+    /**
+     * SR-11: whether the state model allows an entry in this state to change to {@code next}.
+     * Skeleton for the Red test of EVR-41: allows every change, the rule is added test-first.
+     */
+    public boolean canChangeTo(RegistrationStatus next) {
+        return true;
+    }
 }
