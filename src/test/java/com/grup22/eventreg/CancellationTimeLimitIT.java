@@ -152,6 +152,21 @@ class CancellationTimeLimitIT {
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.REGISTERED);
     }
 
+    // --- Order SR-7 -> SR-11 -> SR-9 (SR-9 owner, 14 Dec): the state is checked before the time ----
+
+    @Test
+    void cancellingACancelledEntryAfterTheLimitIsAnInvalidTransition() {
+        clock.setTo(LIMIT);
+        registrationService.cancel(registered.getId(), OWNER);
+        clock.setTo(LIMIT.plusSeconds(1));
+
+        assertThatThrownBy(() -> registrationService.cancel(registered.getId(), OWNER))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("INVALID_STATE_TRANSITION");
+
+        assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.CANCELLED);
+    }
+
     // --- API: the error code reaches the caller as 409 (SR-14 error contract) ---------------------
 
     @Test
