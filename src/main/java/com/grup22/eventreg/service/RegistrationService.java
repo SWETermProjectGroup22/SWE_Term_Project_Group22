@@ -59,7 +59,9 @@ public class RegistrationService {
         Registration registration = registrations.findById(registrationId)
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
         Event event = eventService.getEvent(registration.getEventId());
+        // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, event, actor);
+        registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
         checkCancellationTimeLimit(event);
         registration.cancel();
         return registration;
