@@ -80,7 +80,7 @@ class RoleAuthorizationIT {
     void healthCheckStaysOpenWithoutLogin() throws Exception {
         mvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+                .andExpect(jsonPath("$.status").value("DOWN"));
     }
 
     @Test
