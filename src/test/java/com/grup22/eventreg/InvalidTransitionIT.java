@@ -8,6 +8,7 @@ import com.grup22.eventreg.domain.RegistrationStatus;
 import com.grup22.eventreg.error.DomainException;
 import com.grup22.eventreg.service.EventService;
 import com.grup22.eventreg.service.RegistrationService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,8 +36,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Decisions by the SR-11 owner (14 Dec, EVR-41): code INVALID_STATE_TRANSITION, HTTP 409;
  * SR-7 (who may cancel) is checked before SR-11.
  *
- * Entries in the states Waitlisted, Attended and NoShow are stored directly through the repository,
- * because the operations that create them (SR-6 on EVR-22, SR-10) are not on main yet.
+ * Entries in the states Waitlisted, Attended and NoShow are stored directly through the repository.
+ * This was written before SR-6 (EVR-22) reached main; SR-10 (attendance) is still missing, so
+ * Attended and NoShow entries cannot be created through the service yet.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -52,6 +54,7 @@ class InvalidTransitionIT {
     @Autowired RegistrationRepository registrations;
     @Autowired TestClock clock;
     @Autowired MockMvc mvc;
+    @Autowired EntityManager entityManager;
 
     private UUID eventId;
 
@@ -151,6 +154,7 @@ class InvalidTransitionIT {
         registrationService.cancel(entry.getId(), OWNER);
 
         mvc.perform(post("/api/registrations/" + entry.getId() + "/cancel")
+                        .with(TestLogin.asStudent("S-0001"))
                         .param("actorId", "S-0001").param("role", "STUDENT"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"))
@@ -165,7 +169,13 @@ class InvalidTransitionIT {
         return registrations.save(new Registration(eventId, "S-0001", status, TEST_START));
     }
 
+    /**
+     * Reads the status as stored in the database: the test is @Transactional, so without flush and
+     * clear findById would return the same managed object that cancel() changed (review PR #23).
+     */
     private RegistrationStatus statusOf(UUID registrationId) {
+        entityManager.flush();
+        entityManager.clear();
         return registrations.findById(registrationId).orElseThrow().getStatus();
     }
 }
