@@ -1,6 +1,6 @@
 # ADR-005: Place type of a registration (main place or extra place)
 
-**Status:** Proposed (16 Dec 2026, Melisa). Team decision pending.
+**Status:** Accepted (16 Dec 2026). Proposed 16 Dec 2026 (Melisa). Option A accepted by the team at the stand-up on 16 Dec 2026.
 
 **Jira:** EVR-27 (CR-1 1/4); used by EVR-28 (cycle 2), EVR-29, EVR-30.
 **Related requirements:** SR-1, SR-4, SR-6, SR-8, SR-12, SR-16, SR-17, NFR-1; CR-1.
@@ -64,7 +64,7 @@ moved into the main place, and the freed extra place is handled by C3–C5.
 - − This is a **new rule** that the client has not asked for and the decision table does not have.
   It may only come through the Requirement Change Log, not through a design choice.
 
-## Proposed decision (for team approval)
+## Decision
 
 **A: stored place type.**
 
@@ -101,6 +101,5 @@ rule (R1–R5, C1–C6).
 
 ## Open points
 
-- Team approval of option A.
 - Whether `place` is kept on a Cancelled entry (proposed: yes, for SR-13 history) — check with the
   SR-13 owner (Ege).
