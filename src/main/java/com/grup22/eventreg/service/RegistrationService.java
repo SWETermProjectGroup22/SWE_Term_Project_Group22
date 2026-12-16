@@ -62,7 +62,7 @@ public class RegistrationService {
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, event, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
-        checkCancellationTimeLimit(event);
+        checkCancellationTimeLimit(registration, event);
         registration.cancel();
         return registration;
     }
@@ -82,9 +82,14 @@ public class RegistrationService {
     /**
      * SR-9: a cancellation received later than 3 hours before the event start is rejected, for the
      * student and the organizer alike (A20). Exactly 3 hours before is still accepted (working
-     * assumption of the Requirements Lead, 13 Dec).
+     * assumption of the Requirements Lead, 13 Dec). A23 (working assumption, Requirements Lead,
+     * 15 Dec; client to confirm on 18 Dec): the limit applies only to Registered entries; a
+     * Waitlisted entry holds no place and can be cancelled at any time.
      */
-    private void checkCancellationTimeLimit(Event event) {
+    private void checkCancellationTimeLimit(Registration registration, Event event) {
+        if (registration.getStatus() != RegistrationStatus.REGISTERED) {
+            return;
+        }
         Instant limit = event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
         if (Instant.now(clock).isAfter(limit)) {
             throw new DomainException("CANCELLATION_CLOSED",
