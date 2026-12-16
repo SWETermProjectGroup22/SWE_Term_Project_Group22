@@ -136,3 +136,89 @@ jobs:
             if [ "$PUSH" = "true" ]; then echo "Pushed to GHCR:"; else echo "Built only (pull request), not pushed:"; fi
             echo "$TAGS" | sed 's/^/- `/; s/$/`/'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Test deploy (EVR-37): starts the image with its database the way the test environment
+  # runs it (docker-compose.yml + docker-compose.deploy.yml), waits for the health check
+  # (at most 120 s, NFR-3) and runs the smoke test. On main and v* tags it deploys the image
+  # that the image job pushed to GHCR; on a pull request (nothing pushed) it builds it here.
+  # DEMO_PASSWORD comes from the repository secret and has no default in the deploy file.
+  deploy-test:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      FROM_REGISTRY: ${{ github.event_name == 'push' }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      COMPOSE_FILE: docker-compose.yml:docker-compose.deploy.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image to deploy
+        run: |
+          if [ "$FROM_REGISTRY" = "true" ]; then
+            echo "APP_IMAGE=ghcr.io/swetermprojectgroup22/swe_term_project_group22:sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          else
+            echo "APP_IMAGE=eventreg:pr-${{ github.event.pull_request.number }}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Log in to GHCR
+        if: env.FROM_REGISTRY == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get the images
+        run: |
+          docker compose pull db
+          if [ "$FROM_REGISTRY" = "true" ]; then docker compose pull app; else docker compose build app; fi
+
+      - name: Start database and app
+        run: |
+          date +%s > "$RUNNER_TEMP/deploy-start"
+          docker compose up -d --no-build
+
+      - name: Wait for the health check (max 120 s)
+        run: |
+          start=$(cat "$RUNNER_TEMP/deploy-start")
+          until curl -fs http://localhost:8080/actuator/health | grep -q '"status":"UP"'; do
+            if [ $(( $(date +%s) - start )) -ge 120 ]; then
+              echo "Health check not UP within 120 s"
+              exit 1
+            fi
+            sleep 2
+          done
+          elapsed=$(( $(date +%s) - start ))
+          echo "Health check UP after ${elapsed} s"
+          echo "HEALTH_SECONDS=$elapsed" >> "$GITHUB_ENV"
+
+      - name: Smoke test
+        run: |
+          set -o pipefail
+          bash scripts/smoke-test.sh | tee "$RUNNER_TEMP/smoke.log"
+
+      - name: Deploy summary
+        if: always()
+        run: |
+          {
+            echo "## Test deploy"
+            echo "- Image: \`$APP_IMAGE\`"
+            echo "- Health check UP after: ${HEALTH_SECONDS:-not reached} s (limit 120 s)"
+            if [ -f "$RUNNER_TEMP/smoke.log" ]; then
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/smoke.log"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop
+        if: always()
+        run: docker compose down -v
