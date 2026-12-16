@@ -53,11 +53,19 @@ public class Registration {
      * is checked by the service before this method is called.
      */
     public void cancel() {
-        if (!status.canChangeTo(RegistrationStatus.CANCELLED)) {
-            throw new DomainException("INVALID_STATE_TRANSITION",
-                    "Entry " + id + " cannot change from " + status + " to " + RegistrationStatus.CANCELLED);
-        }
+        checkCanChangeTo(RegistrationStatus.CANCELLED);
         this.status = RegistrationStatus.CANCELLED;
+    }
+
+    /**
+     * SR-11: rejects a change that the state model does not allow, without changing the entry.
+     * Public so that a service can check the state before its own rules (e.g. SR-9 after SR-11).
+     */
+    public void checkCanChangeTo(RegistrationStatus next) {
+        if (!status.canChangeTo(next)) {
+            throw new DomainException("INVALID_STATE_TRANSITION",
+                    "Entry " + id + " cannot change from " + status + " to " + next);
+        }
     }
 
     /**
@@ -65,10 +73,7 @@ public class Registration {
      * SR-11: only a Waitlisted entry can be promoted.
      */
     public void promote() {
-        if (!status.canChangeTo(RegistrationStatus.REGISTERED)) {
-            throw new DomainException("INVALID_STATE_TRANSITION",
-                    "Entry " + id + " cannot change from " + status + " to " + RegistrationStatus.REGISTERED);
-        }
+        checkCanChangeTo(RegistrationStatus.REGISTERED);
         this.status = RegistrationStatus.REGISTERED;
     }
 
