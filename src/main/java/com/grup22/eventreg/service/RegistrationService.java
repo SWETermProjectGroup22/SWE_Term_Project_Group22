@@ -61,14 +61,15 @@ public class RegistrationService {
     /**
      * SR-16 (CR-1): an Organizer marks an entry as a role-holder. Any Organizer may mark, not only
      * the organizer of the event (direction team, same standing: 13 Dec, G17). A Student is
-     * rejected with FORBIDDEN and the entry does not change (AC4).
+     * rejected with FORBIDDEN and the entry does not change (AC4). The role check comes before the
+     * lookup, so a Student gets FORBIDDEN for any id and cannot learn which entries exist (review of PR #25).
      */
     public Registration markRoleHolder(UUID registrationId, Actor actor) {
-        Registration registration = findRegistration(registrationId);
         if (actor.role() != Actor.Role.ORGANIZER) {
             throw new DomainException("FORBIDDEN",
                     "Only an Organizer can mark a role-holder on registration " + registrationId);
         }
+        Registration registration = findRegistration(registrationId);
         registration.markAsRoleHolder();
         return registration;
     }
