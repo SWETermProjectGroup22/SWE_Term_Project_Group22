@@ -60,6 +60,18 @@ public class Registration {
         this.status = RegistrationStatus.CANCELLED;
     }
 
+    /**
+     * SR-8: a Waitlisted entry takes the place freed by a cancelled Registered entry.
+     * SR-11: only a Waitlisted entry can be promoted.
+     */
+    public void promote() {
+        if (!status.canChangeTo(RegistrationStatus.REGISTERED)) {
+            throw new DomainException("INVALID_STATE_TRANSITION",
+                    "Entry " + id + " cannot change from " + status + " to " + RegistrationStatus.REGISTERED);
+        }
+        this.status = RegistrationStatus.REGISTERED;
+    }
+
     public UUID getId() { return id; }
     public UUID getEventId() { return eventId; }
     public String getStudentId() { return studentId; }

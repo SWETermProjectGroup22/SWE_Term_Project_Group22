@@ -2,6 +2,7 @@ package com.grup22.eventreg.service;
 
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
+import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -23,11 +24,14 @@ import java.util.UUID;
 public class RegistrationService {
 
     private final EventService eventService;
+    private final EventRepository events;
     private final RegistrationRepository registrations;
     private final Clock clock;
 
-    public RegistrationService(EventService eventService, RegistrationRepository registrations, Clock clock) {
+    public RegistrationService(EventService eventService, EventRepository events,
+                               RegistrationRepository registrations, Clock clock) {
         this.eventService = eventService;
+        this.events = events;
         this.registrations = registrations;
         this.clock = clock;
     }
@@ -51,17 +55,35 @@ public class RegistrationService {
         return registrations.save(new Registration(eventId, studentId, status, now));
     }
 
+    /**
+     * SR-7, SR-11, then SR-8 in one transaction. ADR-002 decision point 1: read only the event id,
+     * lock the event, then load the entry and check it, so two cancellations of entries of the same
+     * event are handled one after another and cannot promote more entries than places were freed.
+     */
     public Registration cancel(UUID registrationId, Actor actor) {
+        UUID eventId = registrations.findEventIdById(registrationId)
+                .orElseThrow(() -> registrationNotFound(registrationId));
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = registrations.findById(registrationId)
-                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
-        checkCancelAuthority(registration, actor);
+                .orElseThrow(() -> registrationNotFound(registrationId));
+        checkCancelAuthority(event, registration, actor);
+        boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
         registration.cancel();
+        // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
+        // A cancelled Waitlisted entry frees no place: nobody is promoted.
+        if (freesAPlace) {
+            registrations.findEarliestWaitlisted(eventId).ifPresent(Registration::promote);
+        }
         return registration;
     }
 
+    private static DomainException registrationNotFound(UUID registrationId) {
+        return new DomainException("NOT_FOUND", "Registration not found: " + registrationId);
+    }
+
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
-    private void checkCancelAuthority(Registration registration, Actor actor) {
-        Event event = eventService.getEvent(registration.getEventId());
+    private void checkCancelAuthority(Event event, Registration registration, Actor actor) {
         boolean owner = actor.id().equals(registration.getStudentId());
         boolean organizerOfEvent = actor.role() == Actor.Role.ORGANIZER
                 && actor.id().equals(event.getOrganizerId());
