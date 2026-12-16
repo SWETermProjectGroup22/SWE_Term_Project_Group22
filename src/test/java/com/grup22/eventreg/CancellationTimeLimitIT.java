@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -136,6 +137,22 @@ class CancellationTimeLimitIT {
 
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.REGISTERED);
         assertThat(statusOf(waitlisted)).isEqualTo(RegistrationStatus.WAITLISTED);
+    }
+
+    // --- A23 (working assumption, Requirements Lead, 15 Dec; client to confirm on 18 Dec) ---------
+    // The limit applies only to Registered entries: a Waitlisted entry holds no place, so it can be
+    // cancelled at any time. If the client answers differently, this test changes in the CR PR.
+
+    @Test
+    void cancellingAWaitlistedEntryAfterTheLimitIsAccepted() {
+        clock.setTo(LIMIT.plusSeconds(1));
+
+        assertThatCode(() ->
+                registrationService.cancel(waitlisted.getId(), new Actor("S-0002", Actor.Role.STUDENT)))
+                .doesNotThrowAnyException();
+
+        assertThat(statusOf(waitlisted)).isEqualTo(RegistrationStatus.CANCELLED);
+        assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.REGISTERED);
     }
 
     // --- AC5: SR-7 is checked before SR-9 -------------------------------------------------------
