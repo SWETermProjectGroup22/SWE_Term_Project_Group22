@@ -134,6 +134,16 @@ passed:
    (at most 120 s) and runs `scripts/smoke-test.sh` with the repository secret
    `DEMO_PASSWORD`.
 
+Next to these, **startup-time** measures NFR-3 on its own: on a new runner with only
+Docker and no cached images, `docker compose up --build` must bring the health check
+to UP within 120 s, three times. The times, the runner image and the Docker version
+are in the job summary; the official result is the run on `main`. To try it on your
+own machine (it keeps your Docker cache, so the times are "warm"):
+
+```bash
+RUNS=1 bash scripts/measure-startup.sh
+```
+
 Image tags: `sha-<short commit>` for every pushed build, `main` for the latest build
 of `main`, and on tag `v0.1.0` also `0.1.0` and `0.1`. A release is a `v*` tag on
 `main` with release notes.
