@@ -123,6 +123,7 @@ class CancellationTimeLimitIT {
                 .extracting("code").isEqualTo("CANCELLATION_CLOSED");
 
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(statusOf(waitlisted)).isEqualTo(RegistrationStatus.WAITLISTED);
     }
 
     // --- AC4: the limit also applies to the organizer of the event (A20) ------------------------
@@ -198,6 +199,7 @@ class CancellationTimeLimitIT {
                 .andExpect(jsonPath("$.message").isNotEmpty());
 
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(statusOf(waitlisted)).isEqualTo(RegistrationStatus.WAITLISTED);
     }
 
     // --- helpers --------------------------------------------------------------------------------
