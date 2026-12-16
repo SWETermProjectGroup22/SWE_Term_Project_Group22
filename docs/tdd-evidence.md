@@ -123,6 +123,17 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `930f9d0`, `RegistrationResponse` gets `Integer position`: the computed `waitingListPosition` for a `WAITLISTED` entry, `null` for any other status; register, list and cancel build the response through one method `toResponse`. [CI run 49253846979](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49253846979) (success), full suite `Tests run: 49, Failures: 0`. |
 | Refactor | None: the three endpoints already share `toResponse`, so there is no duplication left. Known limit: the list runs one position query per Waitlisted entry; acceptable at the expected size (about 100 entries per event) and to be revisited only if the NFR-2 measurement shows it. |
 
+## EVR-26 · SR-4 (concurrent part), NFR-1: 100 concurrent requests on 10 places give exactly 10 Registered
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-26 (Part A), `RegistrationConcurrencyIT.hundredConcurrentRequestsOnTenPlacesGiveExactlyTenRegistered`: 100 threads started together (CountDownLatch), each request in its own committed transaction, against Testcontainers PostgreSQL 16. Source: SR-4, NFR-1, EVR-26 AC1 and AC2; design ADR-002 (Decision points 1 and 4) |
+| Author(s) | Melisa (pair on the card: Gökçe) |
+| Red | `2263c33`, tag `tdd/EVR-26-red`, [CI run 49337453742](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49337453742) (failure). `RegistrationConcurrencyIT`: `Tests run: 1, Failures: 1`: `expected: 10L but was: 15L` REGISTERED entries; no unexpected errors. The other 51 tests passed, so it was not a compile or environment error: `register` counts the Registered entries and then inserts without a lock, so concurrent requests read the same count and overbook, i.e. the concurrent part of SR-4 was missing. |
+| Green | `0e1d790`, `EventRepository.findByIdForUpdate` reads the event with a pessimistic write lock (`SELECT ... FOR UPDATE`), and `register` uses it instead of the plain read, so requests for one event are handled one after another; the clock is read before waiting for the lock (ADR-002 Decision point 4, SR-5 / A8). [CI run 49404959799](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49404959799) (success), full suite `Tests run: 52, Failures: 0`. |
+| Refactor | None: the change is one repository method and one line in `register`; `cancel` still reads without the lock, because the cancel side of the lock is implemented with SR-8 in EVR-49 (agreed with Yaren, 14 Dec). |
+| Not in this cycle | AC3 (a request received before the deadline that waits for the lock is not rejected) is covered by the order in `register` (clock first) but has no own test yet; AC4 (two concurrent cancellations promote one student) needs EVR-49 and the SR-11 check on main. The unique constraint (Part B, V3) comes in a separate PR. |
+
 ## EVR-35 · SR-15: a request without a valid login is rejected with 401 UNAUTHENTICATED (cycle 1)
 
 | Field | Content |

@@ -2,6 +2,7 @@ package com.grup22.eventreg.service;
 
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
+import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -27,18 +28,24 @@ public class RegistrationService {
     static final Duration CANCELLATION_LIMIT_BEFORE_START = Duration.ofHours(3);
 
     private final EventService eventService;
+    private final EventRepository events;
     private final RegistrationRepository registrations;
     private final Clock clock;
 
-    public RegistrationService(EventService eventService, RegistrationRepository registrations, Clock clock) {
+    public RegistrationService(EventService eventService, EventRepository events,
+                               RegistrationRepository registrations, Clock clock) {
         this.eventService = eventService;
+        this.events = events;
         this.registrations = registrations;
         this.clock = clock;
     }
 
     public Registration register(UUID eventId, String studentId) {
-        Event event = eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        // ADR-002 Decision point 4: the request is "received" before it waits for the lock (SR-5, A8).
         Instant now = Instant.now(clock);
+        // ADR-002 Decision point 1: lock the event row, so concurrent requests are handled one by one (SR-4, NFR-1).
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         if (now.isAfter(event.getRegistrationDeadline())) {
             throw new DomainException("REGISTRATION_CLOSED",
                     "Registration deadline has passed for event " + eventId);
