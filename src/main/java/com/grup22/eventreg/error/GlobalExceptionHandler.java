@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
 
     /** Domain codes for requests that are valid in form but conflict with the stored state. */
     private static final Set<String> CONFLICT_CODES = Set.of("DUPLICATE_REGISTRATION", "EVENT_FULL", "REGISTRATION_CLOSED",
-            "INVALID_STATE_TRANSITION");
+            "INVALID_STATE_TRANSITION", "CANCELLATION_CLOSED");
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ErrorResponse> handle(DomainException e) {
