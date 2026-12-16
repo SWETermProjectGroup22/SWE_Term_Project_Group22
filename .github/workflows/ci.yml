@@ -222,3 +222,21 @@ jobs:
       - name: Stop
         if: always()
         run: docker compose down -v
+
+  # NFR-3 measurement (EVR-37): a fresh clone (checkout on a new runner), only Docker, no
+  # cached images (COLD=1 removes them before each run). `docker compose up --build` builds
+  # the app from source, so this is the instructor's setup path, unlike deploy-test, which
+  # starts the pre-built image. 3 runs, each until health UP, at most 120 s; the times,
+  # runner image and Docker version go to the job summary. The official result is the run
+  # on main.
+  startup-time:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Measure startup time (3 cold runs, max 120 s each)
+        env:
+          COLD: '1'
+          RUNS: '3'
+          LIMIT_SECONDS: '120'
+        run: bash scripts/measure-startup.sh
