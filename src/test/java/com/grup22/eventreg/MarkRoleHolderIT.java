@@ -8,6 +8,7 @@ import com.grup22.eventreg.domain.RegistrationStatus;
 import com.grup22.eventreg.error.DomainException;
 import com.grup22.eventreg.service.EventService;
 import com.grup22.eventreg.service.RegistrationService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,7 @@ class MarkRoleHolderIT {
     @Autowired EventService eventService;
     @Autowired RegistrationService registrationService;
     @Autowired RegistrationRepository registrations;
+    @Autowired EntityManager entityManager;
 
     private UUID eventId;
     private Registration registered;
@@ -87,6 +89,15 @@ class MarkRoleHolderIT {
     }
 
     @Test
+    void aStudentGetsForbiddenEvenForAnUnknownEntry() {
+        // The role check comes before the lookup, so a Student cannot learn which entry ids exist.
+        assertThatThrownBy(() ->
+                registrationService.markRoleHolder(UUID.randomUUID(), new Actor("S-0002", Actor.Role.STUDENT)))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("FORBIDDEN");
+    }
+
+    @Test
     void markingAnUnknownEntryIsNotFound() {
         assertThatThrownBy(() ->
                 registrationService.markRoleHolder(UUID.randomUUID(), new Actor("ORG-01", Actor.Role.ORGANIZER)))
@@ -94,7 +105,10 @@ class MarkRoleHolderIT {
                 .extracting("code").isEqualTo("NOT_FOUND");
     }
 
+    /** Reads the stored row: flush writes pending changes, clear drops the managed copy of the test transaction. */
     private Registration stored(Registration entry) {
+        entityManager.flush();
+        entityManager.clear();
         return registrations.findById(entry.getId()).orElseThrow();
     }
 }
