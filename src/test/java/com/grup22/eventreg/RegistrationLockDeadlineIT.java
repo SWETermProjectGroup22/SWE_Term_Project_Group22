@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * confirms in PostgreSQL that the request really waits on a lock, moves the clock past the deadline
  * and then releases the lock.
  *
- * This is an acceptance test for behaviour that is already on the branch (PR #24 reads the clock
+ * This is an acceptance test for behaviour that is already on main (PR #24, merged 16 Dec, reads the clock
  * before taking the lock); it is not a TDD cycle, because it could not be Red on this code.
  *
  * No class-level @Transactional: the lock holder and the request must be separate committed
