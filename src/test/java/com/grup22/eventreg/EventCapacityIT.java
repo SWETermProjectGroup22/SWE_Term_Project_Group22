@@ -65,6 +65,6 @@ class EventCapacityIT {
     }
 
     private Event createEventWithCapacity(int capacity) {
-        return eventService.createEvent("Board game evening", capacity, DEADLINE, START, END, "ORG-01");
+        return eventService.createEvent("Board game evening", capacity, 0, DEADLINE, START, END, "ORG-01");
     }
 }

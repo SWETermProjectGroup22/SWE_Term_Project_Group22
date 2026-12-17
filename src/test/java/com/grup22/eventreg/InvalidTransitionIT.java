@@ -2,6 +2,7 @@ package com.grup22.eventreg;
 
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
+import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -61,7 +62,7 @@ class InvalidTransitionIT {
     @BeforeEach
     void createEvent() {
         clock.setTo(TEST_START);
-        Event event = eventService.createEvent("Poetry evening", 10,
+        Event event = eventService.createEvent("Poetry evening", 10, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();
@@ -165,8 +166,10 @@ class InvalidTransitionIT {
 
     // --- helpers --------------------------------------------------------------------------------
 
+    /** ADR-005 (EVR-27): an entry that holds a place has one; the event has no extra quota, so MAIN. */
     private Registration storeEntryWithStatus(RegistrationStatus status) {
-        return registrations.save(new Registration(eventId, "S-0001", status, TEST_START));
+        PlaceType place = status == RegistrationStatus.WAITLISTED ? null : PlaceType.MAIN;
+        return registrations.save(new Registration(eventId, "S-0001", status, place, TEST_START));
     }
 
     /**

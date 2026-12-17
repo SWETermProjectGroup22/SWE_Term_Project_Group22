@@ -22,6 +22,10 @@ public class Event {
     @Column(nullable = false)
     private int capacity;
 
+    /** CR-1 / EVR-27: places for role-holders outside the capacity (ADR-005). */
+    @Column(name = "extra_capacity", nullable = false)
+    private int extraCapacity;
+
     @Column(name = "registration_deadline", nullable = false)
     private Instant registrationDeadline;
 
@@ -38,11 +42,12 @@ public class Event {
         // for JPA
     }
 
-    public Event(String title, int capacity, Instant registrationDeadline,
+    public Event(String title, int capacity, int extraCapacity, Instant registrationDeadline,
                  Instant startTime, Instant endTime, String organizerId) {
         this.id = UUID.randomUUID();
         this.title = title;
         this.capacity = capacity;
+        this.extraCapacity = extraCapacity;
         this.registrationDeadline = registrationDeadline;
         this.startTime = startTime;
         this.endTime = endTime;
@@ -56,7 +61,5 @@ public class Event {
     public Instant getStartTime() { return startTime; }
     public Instant getEndTime() { return endTime; }
     public String getOrganizerId() { return organizerId; }
-
-    /** EVR-27 skeleton (Red): the extra quota is not stored yet. */
-    public int getExtraCapacity() { return 0; }
+    public int getExtraCapacity() { return extraCapacity; }
 }

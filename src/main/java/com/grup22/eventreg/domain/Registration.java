@@ -35,15 +35,25 @@ public class Registration {
     @Column(name = "requested_at", nullable = false)
     private Instant requestedAt;
 
+    /**
+     * ADR-005: MAIN or EXTRA for an entry that holds a place (Registered, Attended, NoShow; a
+     * cancelled entry keeps the place it freed); null for a Waitlisted entry.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "place")
+    private PlaceType place;
+
     protected Registration() {
         // for JPA
     }
 
-    public Registration(UUID eventId, String studentId, RegistrationStatus status, Instant requestedAt) {
+    public Registration(UUID eventId, String studentId, RegistrationStatus status, PlaceType place,
+                        Instant requestedAt) {
         this.id = UUID.randomUUID();
         this.eventId = eventId;
         this.studentId = studentId;
         this.status = status;
+        this.place = place;
         this.requestedAt = requestedAt;
     }
 
@@ -73,7 +83,5 @@ public class Registration {
     public String getStudentId() { return studentId; }
     public RegistrationStatus getStatus() { return status; }
     public Instant getRequestedAt() { return requestedAt; }
-
-    /** EVR-27 skeleton (Red): the place type (ADR-005) is not stored yet. */
-    public PlaceType getPlace() { return null; }
+    public PlaceType getPlace() { return place; }
 }
