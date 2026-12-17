@@ -197,3 +197,14 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `ec0be70`, `markRoleHolder` looks up the entry (NOT_FOUND), rejects a non-Organizer with FORBIDDEN before any change, and calls `Registration.markAsRoleHolder()`, which sets the mark and leaves the status unchanged (AC3). [CI run 49350384564](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49350384564) (success), full suite `Tests run: 56, Failures: 0`. |
 | Refactor | `d42ca16`, `cancel` and `markRoleHolder` share one private `findRegistration` for the NOT_FOUND lookup. Full suite `Tests run: 56, Failures: 0`. |
 | Replaced tests | None: no existing expectation changes in cycle 1. |
+
+## EVR-29 · SR-6 changed by CR-1: role-holders first on the waiting list (cycle 1 of 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-29, `RoleHolderWaitingOrderIT` (`aMarkedLaterEntryIsListedBeforeAnUnmarkedEarlierEntry`, `twoMarkedEntriesKeepRequestTimeOrderBetweenThem`). Source: CR-1 (client meeting #2, 13 Dec, G5), EVR-29 AC1 and AC2. Original criterion (EVR-22): Waitlisted entries in request-time order. Approved change: role-holders first, each group in request-time order. Cycle 2 (promotion takes the same order, `findEarliestWaitlisted`) follows when EVR-49 is on main |
+| Author(s) | Egehan |
+| Red | `b3ced38`, tag `tdd/EVR-29-red`, [CI run 50001995331, attempt 3](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50001995331/attempts/3) (failure). `RoleHolderWaitingOrderIT`: `Tests run: 2, Failures: 2, Errors: 0`, both `expected: 1 but was: 2`: the marked entry was second because `waitingListPosition` ordered by request time only. All other tests passed, so the failures show missing behaviour, not a compile or environment error. Attempts 1 and 2 stopped before the build: the Maven wrapper could not download Maven from repo.maven.apache.org. |
+| Green | `fc16a1a`, `waitingListPosition` counts an entry as ahead if it is marked and the given entry is not, or if both have the same mark and it was requested earlier (then `request_seq`, A9). [CI run 50004203471](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50004203471) (success), `Tests run: 91, Failures: 0` (integration) and `Tests run: 3, Failures: 0` (unit). |
+| Refactor | None: the change is one condition in the existing query, and splitting it would not make it clearer. |
+| Replaced tests | None: the three order tests of `WaitingListIT` (EVR-22) have no marked entries, and between unmarked entries the order is unchanged; all five tests of `WaitingListIT` pass without a change. |
