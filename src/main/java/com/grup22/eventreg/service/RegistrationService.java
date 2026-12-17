@@ -2,6 +2,7 @@ package com.grup22.eventreg.service;
 
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
+import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -10,31 +11,41 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Registration operations without business rules. The rules are added here test-first:
- * SR-3, SR-4, SR-5, SR-6 in register(); SR-7, SR-8 in cancel().
+ * SR-3, SR-4, SR-5, SR-6 in register(); SR-7, SR-8, SR-9 in cancel().
  */
 @Service
 @Transactional
 public class RegistrationService {
 
+    /** SR-9: cancellations are accepted until this long before the event start (client, 13 Dec, CL-1). */
+    static final Duration CANCELLATION_LIMIT_BEFORE_START = Duration.ofHours(3);
+
     private final EventService eventService;
+    private final EventRepository events;
     private final RegistrationRepository registrations;
     private final Clock clock;
 
-    public RegistrationService(EventService eventService, RegistrationRepository registrations, Clock clock) {
+    public RegistrationService(EventService eventService, EventRepository events,
+                               RegistrationRepository registrations, Clock clock) {
         this.eventService = eventService;
+        this.events = events;
         this.registrations = registrations;
         this.clock = clock;
     }
 
     public Registration register(UUID eventId, String studentId) {
-        Event event = eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        // ADR-002 Decision point 4: the request is "received" before it waits for the lock (SR-5, A8).
         Instant now = Instant.now(clock);
+        // ADR-002 Decision point 1: lock the event row, so concurrent requests are handled one by one (SR-4, NFR-1).
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         if (now.isAfter(event.getRegistrationDeadline())) {
             throw new DomainException("REGISTRATION_CLOSED",
                     "Registration deadline has passed for event " + eventId);
@@ -53,7 +64,11 @@ public class RegistrationService {
 
     public Registration cancel(UUID registrationId, Actor actor) {
         Registration registration = findRegistration(registrationId);
-        checkCancelAuthority(registration, actor);
+        Event event = eventService.getEvent(registration.getEventId());
+        // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
+        checkCancelAuthority(registration, event, actor);
+        registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
+        checkCancellationTimeLimit(registration, event);
         registration.cancel();
         return registration;
     }
@@ -81,8 +96,7 @@ public class RegistrationService {
     }
 
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
-    private void checkCancelAuthority(Registration registration, Actor actor) {
-        Event event = eventService.getEvent(registration.getEventId());
+    private void checkCancelAuthority(Registration registration, Event event, Actor actor) {
         boolean owner = actor.id().equals(registration.getStudentId());
         boolean organizerOfEvent = actor.role() == Actor.Role.ORGANIZER
                 && actor.id().equals(event.getOrganizerId());
@@ -90,6 +104,25 @@ public class RegistrationService {
             throw new DomainException("FORBIDDEN",
                     "Only the owning student or an organizer of the event can cancel registration "
                             + registration.getId());
+        }
+    }
+
+    /**
+     * SR-9: a cancellation received later than 3 hours before the event start is rejected, for the
+     * student and the organizer alike (A20). Exactly 3 hours before is still accepted (working
+     * assumption of the Requirements Lead, 13 Dec). A23 (working assumption, Requirements Lead,
+     * 15 Dec; client to confirm on 18 Dec): the limit applies only to Registered entries; a
+     * Waitlisted entry holds no place and can be cancelled at any time.
+     */
+    private void checkCancellationTimeLimit(Registration registration, Event event) {
+        if (registration.getStatus() != RegistrationStatus.REGISTERED) {
+            return;
+        }
+        Instant limit = event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
+        if (Instant.now(clock).isAfter(limit)) {
+            throw new DomainException("CANCELLATION_CLOSED",
+                    "Cancellation is closed for event " + event.getId()
+                            + ": requests are accepted until 3 hours before the start");
         }
     }
 
