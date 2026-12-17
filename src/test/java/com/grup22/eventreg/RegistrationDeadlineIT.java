@@ -43,7 +43,7 @@ class RegistrationDeadlineIT {
     @BeforeEach
     void createEventBeforeTheDeadline() {
         clock.setTo(NOW);
-        Event event = eventService.createEvent("Acoustic night", 50, DEADLINE,
+        Event event = eventService.createEvent("Acoustic night", 50, 0, DEADLINE,
                 Instant.parse("2026-12-21T18:00:00Z"), Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();
     }
