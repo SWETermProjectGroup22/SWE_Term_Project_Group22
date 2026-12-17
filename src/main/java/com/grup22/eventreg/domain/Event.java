@@ -56,4 +56,7 @@ public class Event {
     public Instant getStartTime() { return startTime; }
     public Instant getEndTime() { return endTime; }
     public String getOrganizerId() { return organizerId; }
+
+    /** EVR-27 skeleton (Red): the extra quota is not stored yet. */
+    public int getExtraCapacity() { return 0; }
 }

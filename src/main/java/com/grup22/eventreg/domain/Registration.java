@@ -73,4 +73,7 @@ public class Registration {
     public String getStudentId() { return studentId; }
     public RegistrationStatus getStatus() { return status; }
     public Instant getRequestedAt() { return requestedAt; }
+
+    /** EVR-27 skeleton (Red): the place type (ADR-005) is not stored yet. */
+    public PlaceType getPlace() { return null; }
 }

@@ -36,6 +36,12 @@ public class EventService {
         return events.save(new Event(title, capacity, registrationDeadline, startTime, endTime, organizerId));
     }
 
+    /** EVR-27 skeleton (Red): the extra quota is accepted but not checked or stored yet. */
+    public Event createEvent(String title, int capacity, int extraCapacity, Instant registrationDeadline,
+                             Instant startTime, Instant endTime, String organizerId) {
+        return createEvent(title, capacity, registrationDeadline, startTime, endTime, organizerId);
+    }
+
     /** SR-2: the deadline is before the start time and later than the time of creation. */
     private void checkRegistrationDeadline(Instant registrationDeadline, Instant startTime) {
         if (!registrationDeadline.isBefore(startTime)) {
