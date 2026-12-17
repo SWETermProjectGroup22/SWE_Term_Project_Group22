@@ -1,0 +1,10 @@
+# Test deploy (EVR-37), used on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.deploy.yml up -d --no-build
+# The app runs the image given in APP_IMAGE (from GHCR) instead of a local build.
+# DEMO_PASSWORD has no default here: compose stops if it is missing or empty, so a deploy
+# never runs with the public default password of docker-compose.yml.
+services:
+  app:
+    image: ${APP_IMAGE:?APP_IMAGE must be set}
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?DEMO_PASSWORD must be set for a deploy}

@@ -1,5 +1,6 @@
 package com.grup22.eventreg.domain;
 
+import com.grup22.eventreg.error.DomainException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +13,7 @@ import java.util.UUID;
 
 /**
  * A student's entry for an event. Rows are never deleted: cancelling changes the status.
- * Which transitions are allowed (SR-11) and who may cancel (SR-7) are added test-first.
+ * Allowed state changes: {@link RegistrationStatus#canChangeTo} (SR-11). Who may cancel: RegistrationService (SR-7).
  */
 @Entity
 @Table(name = "registration")
@@ -46,9 +47,25 @@ public class Registration {
         this.requestedAt = requestedAt;
     }
 
-    /** Marks the entry as cancelled. No rule checks yet (SR-7, SR-9, SR-11 add them). */
+    /**
+     * Marks the entry as cancelled. SR-11: only a Registered or Waitlisted entry can be cancelled;
+     * the check is here, so every path that cancels an entry goes through it. Who may cancel (SR-7)
+     * is checked by the service before this method is called.
+     */
     public void cancel() {
+        checkCanChangeTo(RegistrationStatus.CANCELLED);
         this.status = RegistrationStatus.CANCELLED;
+    }
+
+    /**
+     * SR-11: rejects a change that the state model does not allow, without changing the entry.
+     * Public so that a service can check the state before its own rules (e.g. SR-9 after SR-11).
+     */
+    public void checkCanChangeTo(RegistrationStatus next) {
+        if (!status.canChangeTo(next)) {
+            throw new DomainException("INVALID_STATE_TRANSITION",
+                    "Entry " + id + " cannot change from " + status + " to " + next);
+        }
     }
 
     public UUID getId() { return id; }

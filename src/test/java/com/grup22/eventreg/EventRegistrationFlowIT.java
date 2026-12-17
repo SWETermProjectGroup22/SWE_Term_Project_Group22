@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import static com.grup22.eventreg.TestLogin.asOrganizer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -221,21 +222,21 @@ class EventRegistrationFlowIT {
         return postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"" + studentId + "\"}");
     }
 
-    /** The owning student cancels. EVR-19 replaces the temporary parameters; only this method changes then. */
+    /** The owning student cancels. EVR-36 replaces the temporary parameters; only this method changes then. */
     private void cancel(String registrationId, String studentId) throws Exception {
         mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
-                        .param("actorId", studentId).param("role", "STUDENT"))
+                        .param("actorId", studentId).param("role", "STUDENT").with(asOrganizer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(registrationId))
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
     }
 
     private ResultActions list() throws Exception {
-        return mvc.perform(get("/api/events/" + eventId + "/registrations")).andExpect(status().isOk());
+        return mvc.perform(get("/api/events/" + eventId + "/registrations").with(asOrganizer())).andExpect(status().isOk());
     }
 
     private ResultActions postJson(String url, String body) throws Exception {
-        return mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body).with(asOrganizer()));
     }
 
     private static String idOf(ResultActions result) throws Exception {
