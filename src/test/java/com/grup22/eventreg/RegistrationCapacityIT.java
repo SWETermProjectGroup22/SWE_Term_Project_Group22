@@ -39,7 +39,7 @@ class RegistrationCapacityIT {
 
     @BeforeEach
     void createEventWithCapacityTwo() {
-        Event event = eventService.createEvent("Chess tournament", 2,
+        Event event = eventService.createEvent("Chess tournament", 2, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();

@@ -16,6 +16,9 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     long countByEventIdAndStatus(UUID eventId, RegistrationStatus status);
 
+    /** SR-4 as changed by CR-1 (ADR-005 decision point 3): main and extra places are counted apart. */
+    long countByEventIdAndStatusAndPlace(UUID eventId, RegistrationStatus status, PlaceType place);
+
     /**
      * SR-6: Waitlisted entries of the same event that are ahead of the given entry, + 1.
      * Order: requested_at, then request_seq (handling order, A9).

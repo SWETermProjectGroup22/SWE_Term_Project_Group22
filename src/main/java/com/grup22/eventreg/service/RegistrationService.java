@@ -3,6 +3,7 @@ package com.grup22.eventreg.service;
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.EventRepository;
+import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -54,12 +55,18 @@ public class RegistrationService {
             throw new DomainException("DUPLICATE_REGISTRATION",
                     "Student already has an entry for event " + eventId);
         }
-        long registered = registrations.countByEventIdAndStatus(eventId, RegistrationStatus.REGISTERED);
-        // SR-4: never more Registered entries than capacity. SR-6: a request for a full event is waitlisted.
-        RegistrationStatus status = registered >= event.getCapacity()
-                ? RegistrationStatus.WAITLISTED
-                : RegistrationStatus.REGISTERED;
-        return registrations.save(new Registration(eventId, studentId, status, now));
+        // SR-4 (ADR-005 point 3): never more Registered entries in main places than the capacity.
+        long inMainPlaces = registrations.countByEventIdAndStatusAndPlace(
+                eventId, RegistrationStatus.REGISTERED, PlaceType.MAIN);
+        if (inMainPlaces < event.getCapacity()) {
+            // Decision table R1: a free main place is taken as a main place.
+            return registrations.save(new Registration(eventId, studentId,
+                    RegistrationStatus.REGISTERED, PlaceType.MAIN, now));
+        }
+        // SR-6: a request for a full event is waitlisted. CR-1 R4/R5: an unmarked student does not take
+        // an extra place while the extra places are not opened (opening them is SR-17, EVR-30).
+        return registrations.save(new Registration(eventId, studentId,
+                RegistrationStatus.WAITLISTED, null, now));
     }
 
     public Registration cancel(UUID registrationId, Actor actor) {
