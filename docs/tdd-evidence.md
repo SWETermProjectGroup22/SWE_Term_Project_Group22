@@ -219,3 +219,14 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `42818e4`, `EventSummaryService.summarize` reads the event (`NOT_FOUND` if it does not exist) and counts its entries with one `GROUP BY` query (`RegistrationRepository.countByStatus`); a state without entries is 0. [CI run 50134445879](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50134445879) (success, attempt 2), full suite 100 tests (3 unit, 97 integration), 0 failures. |
 | Refactor | None: one service method and one query. |
 | Note | Attempt 1 of the Green CI run failed before any test ran, because the Maven wrapper could not download Maven (`wget: Failed to fetch`); the failed jobs were run again without a code change. Attended and NoShow entries are stored through the repository in the test, because SR-10 (EVR-51) is not on main yet. The counts come from one query, so an entry that changes its state at the same moment is not counted twice or left out. |
+
+## EVR-50 · SR-12: the summary shows the extra quota and splits the Registered entries by place (cycle 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-50, `EventSummaryIT` (AC6 `summaryShowsTheExtraQuotaAndSplitsTheRegisteredEntriesByPlace`, `registeredEntriesInMainPlacesOnlyGiveZeroInExtraPlaces`). Source: SR-12 and CR-1; capacity and extra quota are separate fields and the Registered count is split by the place type of ADR-005 (Requirements Lead, 16 Dec) |
+| Author(s) | Ege |
+| Red | `bf0de11`, tag `tdd/EVR-50-red-extra`, [CI run 50136919352](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50136919352) (failure). `Tests run: 99, Failures: 2` (integration tests): `JSON path "$.extraCapacity" expected:<3> but was:<0>` and `JSON path "$.registeredMain" expected:<4> but was:<0>`. The three new fields were added to the response with the value 0, so the code compiled; the five tests of cycle 1 and all earlier tests passed. It was not a compile or environment error: the split was missing. |
+| Green | `a4ca3e7`, the count query groups by state and place (`countByStatusAndPlace`), and the service adds up the counts of a state and keeps the Registered counts of MAIN and EXTRA apart; `registered` stays the sum of both. [CI run 50137575720](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50137575720) (success), full suite 102 tests (3 unit, 99 integration), 0 failures. |
+| Refactor | None: the query of cycle 1 was extended in Green, so there is still one query. |
+| Note | An Attended and a Cancelled entry in an extra place are part of the test, so that they are not counted as Registered. Whether the extra places are opened (SR-17) is the last part of AC6 and is added after EVR-30. |
