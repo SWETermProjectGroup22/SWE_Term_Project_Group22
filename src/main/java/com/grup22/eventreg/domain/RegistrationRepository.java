@@ -18,7 +18,7 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     /**
      * SR-6: Waitlisted entries of the same event that are ahead of the given entry, + 1.
-     * Order: requested_at, then request_seq (handling order, A9).
+     * Order: role-holders first (CR-1, EVR-29), then requested_at, then request_seq (handling order, A9).
      */
     @Query(value = """
             SELECT COUNT(ahead.id) + 1
@@ -26,8 +26,10 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
             LEFT JOIN registration ahead
                    ON ahead.event_id = me.event_id
                   AND ahead.status = 'WAITLISTED'
-                  AND (ahead.requested_at < me.requested_at
-                       OR (ahead.requested_at = me.requested_at AND ahead.request_seq < me.request_seq))
+                  AND ((ahead.role_holder AND NOT me.role_holder)
+                       OR (ahead.role_holder = me.role_holder
+                           AND (ahead.requested_at < me.requested_at
+                                OR (ahead.requested_at = me.requested_at AND ahead.request_seq < me.request_seq))))
             WHERE me.id = :registrationId
             """, nativeQuery = true)
     int waitingListPosition(@Param("registrationId") UUID registrationId);

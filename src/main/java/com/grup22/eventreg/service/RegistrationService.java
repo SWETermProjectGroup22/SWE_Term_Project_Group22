@@ -63,8 +63,7 @@ public class RegistrationService {
     }
 
     public Registration cancel(UUID registrationId, Actor actor) {
-        Registration registration = registrations.findById(registrationId)
-                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        Registration registration = findRegistration(registrationId);
         Event event = eventService.getEvent(registration.getEventId());
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, event, actor);
@@ -72,6 +71,28 @@ public class RegistrationService {
         checkCancellationTimeLimit(registration, event);
         registration.cancel();
         return registration;
+    }
+
+    /**
+     * SR-16 (CR-1): an Organizer marks an entry as a role-holder. Any Organizer may mark, not only
+     * the organizer of the event (direction team, same standing: 13 Dec, G17). A Student is
+     * rejected with FORBIDDEN and the entry does not change (AC4). The role check comes before the
+     * lookup, so a Student gets FORBIDDEN for any id and cannot learn which entries exist (review of PR #25).
+     */
+    public Registration markRoleHolder(UUID registrationId, Actor actor) {
+        if (actor.role() != Actor.Role.ORGANIZER) {
+            throw new DomainException("FORBIDDEN",
+                    "Only an Organizer can mark a role-holder on registration " + registrationId);
+        }
+        Registration registration = findRegistration(registrationId);
+        registration.markAsRoleHolder();
+        return registration;
+    }
+
+    /** An unknown registration id is answered with NOT_FOUND (SR-14). */
+    private Registration findRegistration(UUID registrationId) {
+        return registrations.findById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
     }
 
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
@@ -107,7 +128,8 @@ public class RegistrationService {
 
     /**
      * SR-6: position of a Waitlisted entry on its event's waiting list (1 = next in line).
-     * Computed from (requested_at, request_seq), not stored (decision of 13 Dec on EVR-22), so the
+     * Computed from (role_holder, requested_at, request_seq), not stored (decision of 13 Dec on EVR-22;
+     * role-holders first since CR-1, EVR-29), so the
      * entries behind a cancelled or promoted one move up without renumbering (A10).
      */
     @Transactional(readOnly = true)
