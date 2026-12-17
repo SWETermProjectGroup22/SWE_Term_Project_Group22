@@ -31,8 +31,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * EVR-50 / SR-12 (US-12 AC2, AC4): an Organizer gets a summary of an event with its capacity and the
  * number of entries in each of the states Registered, Waitlisted, Attended and NoShow. Cancelled
- * entries are not counted (Requirements Lead, 16 Dec). Cycle 1 covers AC1-AC5 of the card; the split
- * into main and extra places (AC6) is cycle 2.
+ * entries are not counted (Requirements Lead, 16 Dec). Cycle 1 covers AC1-AC5 of the card, cycle 2
+ * the extra quota and the split into main and extra places (AC6). Whether the extra places are opened
+ * is added after EVR-30 (SR-17).
  *
  * The entries are stored through the repository, because marking attendance (SR-10, EVR-51) is not on
  * main yet. Each state has a different count, so a swapped field cannot pass.
@@ -58,7 +59,7 @@ class EventSummaryIT {
     @BeforeEach
     void createEvent() {
         clock.setTo(NOW);
-        eventId = newEvent("Board game night");
+        eventId = newEvent("Board game night", 0);
     }
 
     /** The TestClock bean is shared by all test classes: put it back so later tests are not affected. */
@@ -71,7 +72,7 @@ class EventSummaryIT {
     @Test
     void summaryHasTheCapacityAndTheNumberOfEntriesInEachState() throws Exception {
         storeEntriesInEveryState();
-        storeEntries(newEvent("Poetry evening"), RegistrationStatus.REGISTERED, 2);
+        storeEntries(newEvent("Poetry evening", 0), RegistrationStatus.REGISTERED, 2);
 
         mvc.perform(get("/api/events/" + eventId + "/summary").with(asOrganizer()))
                 .andExpect(status().isOk())
@@ -124,10 +125,48 @@ class EventSummaryIT {
         assertThat(storedState()).isEqualTo(before);
     }
 
+    // --- cycle 2: extra quota and place type (AC6, CR-1) -----------------------------------------
+
+    /**
+     * Only Registered entries are split. The Attended and Cancelled entries in extra places must not be
+     * counted as Registered, and the other event shows that the split is made per event.
+     */
+    @Test
+    void summaryShowsTheExtraQuotaAndSplitsTheRegisteredEntriesByPlace() throws Exception {
+        UUID event = newEvent("Leadership workshop", 3);
+        storeEntries(event, RegistrationStatus.REGISTERED, PlaceType.MAIN, 4);
+        storeEntries(event, RegistrationStatus.REGISTERED, PlaceType.EXTRA, 2);
+        storeEntries(event, RegistrationStatus.ATTENDED, PlaceType.EXTRA, 1);
+        storeEntries(event, RegistrationStatus.CANCELLED, PlaceType.EXTRA, 1);
+        storeEntries(eventId, RegistrationStatus.REGISTERED, PlaceType.EXTRA, 1);
+
+        mvc.perform(get("/api/events/" + event + "/summary").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.capacity").value(CAPACITY))
+                .andExpect(jsonPath("$.extraCapacity").value(3))
+                .andExpect(jsonPath("$.registeredMain").value(4))
+                .andExpect(jsonPath("$.registeredExtra").value(2))
+                .andExpect(jsonPath("$.registered").value(6))
+                .andExpect(jsonPath("$.attended").value(1));
+    }
+
+    /** With no entry in an extra place the main count equals the Registered count. */
+    @Test
+    void registeredEntriesInMainPlacesOnlyGiveZeroInExtraPlaces() throws Exception {
+        storeEntriesInEveryState();
+
+        mvc.perform(get("/api/events/" + eventId + "/summary").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.extraCapacity").value(0))
+                .andExpect(jsonPath("$.registered").value(4))
+                .andExpect(jsonPath("$.registeredMain").value(4))
+                .andExpect(jsonPath("$.registeredExtra").value(0));
+    }
+
     // --- helpers --------------------------------------------------------------------------------
 
-    private UUID newEvent(String title) {
-        Event event = eventService.createEvent(title, CAPACITY, 0,
+    private UUID newEvent(String title, int extraCapacity) {
+        Event event = eventService.createEvent(title, CAPACITY, extraCapacity,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         return event.getId();
@@ -143,7 +182,10 @@ class EventSummaryIT {
 
     /** A Waitlisted entry has no place; the other entries hold or held a main place (ADR-005). */
     private void storeEntries(UUID event, RegistrationStatus status, int count) {
-        PlaceType place = status == RegistrationStatus.WAITLISTED ? null : PlaceType.MAIN;
+        storeEntries(event, status, status == RegistrationStatus.WAITLISTED ? null : PlaceType.MAIN, count);
+    }
+
+    private void storeEntries(UUID event, RegistrationStatus status, PlaceType place, int count) {
         for (int i = 0; i < count; i++) {
             String studentId = "S-%04d".formatted(++nextStudent);
             registrations.save(new Registration(event, studentId, status, place, NOW.plusSeconds(nextStudent)));

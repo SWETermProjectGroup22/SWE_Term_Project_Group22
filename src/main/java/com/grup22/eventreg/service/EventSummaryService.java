@@ -34,8 +34,8 @@ public class EventSummaryService {
         for (StatusCount count : registrations.countByStatus(eventId)) {
             entries.put(count.getStatus(), count.getEntries());
         }
-        return new EventSummary(event.getId(), event.getCapacity(),
-                entries.getOrDefault(RegistrationStatus.REGISTERED, 0L),
+        return new EventSummary(event.getId(), event.getCapacity(), 0,
+                entries.getOrDefault(RegistrationStatus.REGISTERED, 0L), 0, 0,
                 entries.getOrDefault(RegistrationStatus.WAITLISTED, 0L),
                 entries.getOrDefault(RegistrationStatus.ATTENDED, 0L),
                 entries.getOrDefault(RegistrationStatus.NO_SHOW, 0L));
