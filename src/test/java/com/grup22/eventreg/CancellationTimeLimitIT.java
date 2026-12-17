@@ -68,7 +68,7 @@ class CancellationTimeLimitIT {
     @BeforeEach
     void createFullEventWithOneRegisteredAndOneWaitlistedEntry() {
         clock.setTo(NOW);
-        Event event = eventService.createEvent("Poetry evening", 1,
+        Event event = eventService.createEvent("Poetry evening", 1, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), START, Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         registered = registrationService.register(event.getId(), "S-0001");
         waitlisted = registrationService.register(event.getId(), "S-0002");

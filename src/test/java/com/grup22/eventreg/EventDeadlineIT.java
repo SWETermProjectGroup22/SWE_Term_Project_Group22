@@ -158,11 +158,11 @@ class EventDeadlineIT {
     }
 
     private Event createEventWithDeadline(Instant deadline) {
-        return eventService.createEvent("Acoustic night", 50, deadline, START, END, "ORG-01");
+        return eventService.createEvent("Acoustic night", 50, 0, deadline, START, END, "ORG-01");
     }
 
     /** SR-2c: a valid deadline (one hour before the start), so only the start and end times are under test. */
     private Event createEventWithTimes(Instant start, Instant end) {
-        return eventService.createEvent("Acoustic night", 50, start.minusSeconds(3600), start, end, "ORG-01");
+        return eventService.createEvent("Acoustic night", 50, 0, start.minusSeconds(3600), start, end, "ORG-01");
     }
 }

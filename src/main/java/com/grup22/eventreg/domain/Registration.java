@@ -35,15 +35,25 @@ public class Registration {
     @Column(name = "requested_at", nullable = false)
     private Instant requestedAt;
 
+    /**
+     * ADR-005: MAIN or EXTRA for an entry that holds a place (Registered, Attended, NoShow; a
+     * cancelled entry keeps the place it freed); null for a Waitlisted entry.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "place")
+    private PlaceType place;
+
     protected Registration() {
         // for JPA
     }
 
-    public Registration(UUID eventId, String studentId, RegistrationStatus status, Instant requestedAt) {
+    public Registration(UUID eventId, String studentId, RegistrationStatus status, PlaceType place,
+                        Instant requestedAt) {
         this.id = UUID.randomUUID();
         this.eventId = eventId;
         this.studentId = studentId;
         this.status = status;
+        this.place = place;
         this.requestedAt = requestedAt;
     }
 
@@ -71,10 +81,12 @@ public class Registration {
     /**
      * SR-8: a Waitlisted entry takes the place freed by a cancelled Registered entry.
      * SR-11: only a Waitlisted entry can be promoted.
+     * ADR-005 point 4: the promoted entry gets the type of the freed place.
      */
-    public void promote() {
+    public void promote(PlaceType freedPlace) {
         checkCanChangeTo(RegistrationStatus.REGISTERED);
         this.status = RegistrationStatus.REGISTERED;
+        this.place = freedPlace;
     }
 
     public UUID getId() { return id; }
@@ -82,4 +94,5 @@ public class Registration {
     public String getStudentId() { return studentId; }
     public RegistrationStatus getStatus() { return status; }
     public Instant getRequestedAt() { return requestedAt; }
+    public PlaceType getPlace() { return place; }
 }

@@ -2,6 +2,7 @@ package com.grup22.eventreg;
 
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
+import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -61,7 +62,7 @@ class PromotionIT {
     @BeforeEach
     void createFullEventWithCapacityTwo() {
         clock.setTo(TEST_START);
-        Event event = eventService.createEvent("Photography walk", 2,
+        Event event = eventService.createEvent("Photography walk", 2, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();
@@ -92,6 +93,21 @@ class PromotionIT {
         // The remaining Waitlisted entries move up by one.
         assertThat(registrationService.waitingListPosition(fourth.getId())).isEqualTo(1);
         assertThat(registrationService.waitingListPosition(fifth.getId())).isEqualTo(2);
+    }
+
+    /**
+     * ADR-005 point 4 (EVR-27 on main): the promoted entry takes the place the cancelled entry freed.
+     * Before CR-1 extra places exist (EVR-30), that is always a main place, so the main places stay full.
+     */
+    @Test
+    void promotedEntryTakesTheMainPlaceThatWasFreed() {
+        Registration third = registerOneMinuteLater("S-0003");
+
+        registrationService.cancel(first.getId(), student("S-0001"));
+
+        assertThat(placeOf(third.getId())).isEqualTo(PlaceType.MAIN);
+        assertThat(registrations.countByEventIdAndStatusAndPlace(
+                eventId, RegistrationStatus.REGISTERED, PlaceType.MAIN)).isEqualTo(2);
     }
 
     @Test
@@ -196,6 +212,12 @@ class PromotionIT {
         entityManager.flush();
         entityManager.clear();
         return registrations.findById(registrationId).orElseThrow().getStatus();
+    }
+
+    private PlaceType placeOf(UUID registrationId) {
+        entityManager.flush();
+        entityManager.clear();
+        return registrations.findById(registrationId).orElseThrow().getPlace();
     }
 
     private long countWithStatus(RegistrationStatus status) {

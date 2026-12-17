@@ -3,6 +3,7 @@ package com.grup22.eventreg.service;
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.EventRepository;
+import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -41,8 +42,11 @@ public class RegistrationService {
     }
 
     public Registration register(UUID eventId, String studentId) {
-        Event event = eventService.getEvent(eventId); // unknown event -> NOT_FOUND
+        // ADR-002 Decision point 4: the request is "received" before it waits for the lock (SR-5, A8).
         Instant now = Instant.now(clock);
+        // ADR-002 Decision point 1: lock the event row, so concurrent requests are handled one by one (SR-4, NFR-1).
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         if (now.isAfter(event.getRegistrationDeadline())) {
             throw new DomainException("REGISTRATION_CLOSED",
                     "Registration deadline has passed for event " + eventId);
@@ -51,12 +55,18 @@ public class RegistrationService {
             throw new DomainException("DUPLICATE_REGISTRATION",
                     "Student already has an entry for event " + eventId);
         }
-        long registered = registrations.countByEventIdAndStatus(eventId, RegistrationStatus.REGISTERED);
-        // SR-4: never more Registered entries than capacity. SR-6: a request for a full event is waitlisted.
-        RegistrationStatus status = registered >= event.getCapacity()
-                ? RegistrationStatus.WAITLISTED
-                : RegistrationStatus.REGISTERED;
-        return registrations.save(new Registration(eventId, studentId, status, now));
+        // SR-4 (ADR-005 point 3): never more Registered entries in main places than the capacity.
+        long inMainPlaces = registrations.countByEventIdAndStatusAndPlace(
+                eventId, RegistrationStatus.REGISTERED, PlaceType.MAIN);
+        if (inMainPlaces < event.getCapacity()) {
+            // Decision table R1: a free main place is taken as a main place.
+            return registrations.save(new Registration(eventId, studentId,
+                    RegistrationStatus.REGISTERED, PlaceType.MAIN, now));
+        }
+        // SR-6: a request for a full event is waitlisted. CR-1 R4/R5: an unmarked student does not take
+        // an extra place while the extra places are not opened (opening them is SR-17, EVR-30).
+        return registrations.save(new Registration(eventId, studentId,
+                RegistrationStatus.WAITLISTED, null, now));
     }
 
     /**
@@ -80,7 +90,10 @@ public class RegistrationService {
         // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
         // A cancelled Waitlisted entry frees no place: nobody is promoted.
         if (freesAPlace) {
-            registrations.findEarliestWaitlisted(eventId).ifPresent(Registration::promote);
+            // ADR-005 point 4: read the place only after the state check; the promoted entry takes
+            // the place the cancelled entry freed (always MAIN until extra places exist, EVR-30).
+            PlaceType freedPlace = registration.getPlace();
+            registrations.findEarliestWaitlisted(eventId).ifPresent(next -> next.promote(freedPlace));
         }
         return registration;
     }
