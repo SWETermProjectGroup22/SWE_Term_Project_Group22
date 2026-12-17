@@ -134,6 +134,17 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | None: the change is one repository method and one line in `register`; `cancel` still reads without the lock, because the cancel side of the lock is implemented with SR-8 in EVR-49 (agreed with Yaren, 14 Dec). |
 | Not in this cycle | AC3 (a request received before the deadline that waits for the lock is not rejected) is covered by the order in `register` (clock first) but has no own test yet; AC4 (two concurrent cancellations promote one student) needs EVR-49 and the SR-11 check on main. The unique constraint (Part B, V3) comes in a separate PR. |
 
+## EVR-26 Part B · SR-3: a violation of the unique constraint is answered as DUPLICATE_REGISTRATION
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-26 (Part B), `DuplicateConstraintTranslationTest` (`violationOfTheEventStudentConstraintIsADuplicateRegistration`, `violationOfAnotherConstraintIsNotReportedAsADuplicate`). Source: SR-3, A5, ADR-002 Decision point 2 ("if it is violated anyway, the error is translated to DUPLICATE_REGISTRATION"); SR-14 error body |
+| Author(s) | Melisa |
+| Red | `b6639c7`, tag `tdd/EVR-26-partB-red`, [CI run 49405533514](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49405533514) (failure). `DuplicateConstraintTranslationTest`: `Tests run: 2, Failures: 0, Errors: 1`: the handler skeleton rethrew the `DataIntegrityViolationException` for `uq_registration_event_student` instead of answering 409. The code compiled and the second test (another constraint is not a duplicate) passed, so it was not a compile or environment error: the translation required by ADR-002 was missing. |
+| Green | `3c03a3d`, `GlobalExceptionHandler` answers a violation of `uq_registration_event_student` (found in the cause chain) with 409 `{"code": "DUPLICATE_REGISTRATION", ...}`; any other integrity violation is rethrown. Then `c549090` adds `V3__unique_event_student.sql` (`UNIQUE (event_id, student_id)`, all statuses, A5). Both commits were pushed together, so the passing run is on `c549090`: [CI run 49405706348](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/49405706348) (success), `Tests run: 2` unit + `Tests run: 51` integration, no failures; Flyway applied V1 to V3. |
+| Refactor | None: one handler method and one helper that walks the cause chain. |
+| Note | The database-level check (a second row for the same student and event is rejected) is EVR-34 AC4 (Gökçe). Through the API the constraint is normally not reached, because the service check and the event lock (Part A) stop a repeated request first. |
+
 ## EVR-35 · SR-15: a request without a valid login is rejected with 401 UNAUTHENTICATED (cycle 1)
 
 | Field | Content |
