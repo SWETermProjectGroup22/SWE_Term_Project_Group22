@@ -1,8 +1,9 @@
 package com.grup22.eventreg.service;
 
 import com.grup22.eventreg.domain.Event;
+import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.RegistrationRepository;
-import com.grup22.eventreg.domain.RegistrationRepository.StatusCount;
+import com.grup22.eventreg.domain.RegistrationRepository.EntryCount;
 import com.grup22.eventreg.domain.RegistrationStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,11 +32,18 @@ public class EventSummaryService {
     public EventSummary summarize(UUID eventId) {
         Event event = eventService.getEvent(eventId);
         Map<RegistrationStatus, Long> entries = new EnumMap<>(RegistrationStatus.class);
-        for (StatusCount count : registrations.countByStatus(eventId)) {
-            entries.put(count.getStatus(), count.getEntries());
+        Map<PlaceType, Long> registered = new EnumMap<>(PlaceType.class);
+        for (EntryCount count : registrations.countByStatusAndPlace(eventId)) {
+            entries.merge(count.getStatus(), count.getEntries(), Long::sum);
+            if (count.getStatus() == RegistrationStatus.REGISTERED) {
+                // A Registered entry always has a place (ADR-005, CHECK in V4).
+                registered.put(count.getPlace(), count.getEntries());
+            }
         }
-        return new EventSummary(event.getId(), event.getCapacity(), 0,
-                entries.getOrDefault(RegistrationStatus.REGISTERED, 0L), 0, 0,
+        return new EventSummary(event.getId(), event.getCapacity(), event.getExtraCapacity(),
+                entries.getOrDefault(RegistrationStatus.REGISTERED, 0L),
+                registered.getOrDefault(PlaceType.MAIN, 0L),
+                registered.getOrDefault(PlaceType.EXTRA, 0L),
                 entries.getOrDefault(RegistrationStatus.WAITLISTED, 0L),
                 entries.getOrDefault(RegistrationStatus.ATTENDED, 0L),
                 entries.getOrDefault(RegistrationStatus.NO_SHOW, 0L));
