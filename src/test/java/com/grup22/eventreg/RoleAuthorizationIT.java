@@ -43,7 +43,7 @@ class RoleAuthorizationIT {
     private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
 
     private static final String VALID_EVENT = """
-            {"title": "Board game night", "capacity": 1,
+            {"title": "Board game night", "capacity": 1, "extraCapacity": 0,
              "registrationDeadline": "2026-12-20T18:00:00Z",
              "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z",
              "organizerId": "ORG-01"}

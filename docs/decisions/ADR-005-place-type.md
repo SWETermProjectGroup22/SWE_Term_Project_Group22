@@ -1,6 +1,6 @@
 # ADR-005: Place type of a registration (main place or extra place)
 
-**Status:** Accepted (16 Dec 2026). Proposed 16 Dec 2026 (Melisa). Option A accepted by the team at the stand-up on 16 Dec 2026.
+**Status:** Accepted (16 Dec 2026); amendment of 17 Dec to decision point 2, see the end. Proposed 16 Dec 2026 (Melisa). Option A accepted by the team at the stand-up on 16 Dec 2026.
 
 **Jira:** EVR-27 (CR-1 1/4); used by EVR-28 (cycle 2), EVR-29, EVR-30.
 **Related requirements:** SR-1, SR-4, SR-6, SR-8, SR-12, SR-16, SR-17, NFR-1; CR-1.
@@ -103,3 +103,22 @@ rule (R1–R5, C1–C6).
 
 - Whether `place` is kept on a Cancelled entry (proposed: yes, for SR-13 history) — check with the
   SR-13 owner (Ege).
+
+## Amendment (17 Dec 2026, Melisa, EVR-27) - to be confirmed by the team
+
+Decision point 2 said that the database requires a Waitlisted entry to have no place. V4 does not
+add that check. Reason: release v0.1.0 does not know the new columns, and the rollback rehearsal
+(NFR-5) returns to it on a database already migrated to V4. So that v0.1.0 can still insert entries
+(promise in the review of PR #37, 16 Dec), `place` has the default `MAIN` and `extra_capacity` the
+default 0. A default cannot depend on the status, so an entry that v0.1.0 stores as Waitlisted gets
+`MAIN`; with the check it would be rejected.
+
+- Kept: `place IN ('MAIN', 'EXTRA')`, and Registered, Attended and NoShow entries always have a place.
+- The application stores no place (NULL) for a Waitlisted entry, and the migration sets NULL on the
+  existing Waitlisted rows.
+- Rule for every later card (EVR-28, EVR-29, EVR-30, EVR-49): read `place` only of an entry that
+  holds or freed a place, i.e. after the state check (decision point 4); a promotion always sets it.
+  So a Waitlisted entry written by v0.1.0 with `MAIN` changes no outcome of the decision table.
+
+Alternative not taken: keep the check and accept that v0.1.0 cannot register students after a
+rollback. That breaks the rollback rehearsal and the promise in PR #37.

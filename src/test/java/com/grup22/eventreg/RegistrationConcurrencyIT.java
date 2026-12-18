@@ -58,7 +58,7 @@ class RegistrationConcurrencyIT {
     void createEventWithTenPlaces() {
         // The clock bean is shared with other test classes; start from a known instant before the deadline.
         clock.setTo(Instant.parse("2026-12-10T09:00:00Z"));
-        Event event = eventService.createEvent("Concurrency workshop", CAPACITY,
+        Event event = eventService.createEvent("Concurrency workshop", CAPACITY, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();

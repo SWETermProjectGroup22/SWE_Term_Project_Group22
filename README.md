@@ -64,8 +64,9 @@ Without login the API answers `401 UNAUTHENTICATED`; with a role that is not all
 P=demo-password     # or your DEMO_PASSWORD
 
 # organizer creates an event (dates in UTC; the deadline must be in the future)
+# extraCapacity (required, 0 allowed): places for role-holders outside the capacity (CR-1)
 curl -u ORG-01:$P -H 'Content-Type: application/json' http://localhost:8080/api/events -d '{
-  "title": "Board game night", "capacity": 2,
+  "title": "Board game night", "capacity": 2, "extraCapacity": 1,
   "registrationDeadline": "2027-01-10T18:00:00Z",
   "startTime": "2027-01-11T18:00:00Z", "endTime": "2027-01-11T21:00:00Z",
   "organizerId": "ORG-01"}'

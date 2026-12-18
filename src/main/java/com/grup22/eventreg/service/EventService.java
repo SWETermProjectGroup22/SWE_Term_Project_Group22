@@ -10,7 +10,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Event operations. Validation rules (SR-1, SR-2) are added here test-first. */
+/** Event operations. Validation rules (SR-1, SR-2, CR-1 extra quota) are added here test-first. */
 @Service
 @Transactional
 public class EventService {
@@ -23,17 +23,23 @@ public class EventService {
         this.clock = clock;
     }
 
-    public Event createEvent(String title, int capacity, Instant registrationDeadline,
+    public Event createEvent(String title, int capacity, int extraCapacity, Instant registrationDeadline,
                              Instant startTime, Instant endTime, String organizerId) {
         if (capacity <= 0) {
             throw new DomainException("CAPACITY_INVALID", "Capacity must be a positive integer: " + capacity);
+        }
+        // CR-1 / EVR-27 AC1: the extra quota may be 0 (client, 13 Dec) but not negative.
+        if (extraCapacity < 0) {
+            throw new DomainException("EXTRA_CAPACITY_INVALID",
+                    "Extra capacity must be zero or a positive integer: " + extraCapacity);
         }
         checkRegistrationDeadline(registrationDeadline, startTime);
         if (!startTime.isBefore(endTime)) {
             throw new DomainException("START_NOT_BEFORE_END",
                     "Start time must be before the end time: " + startTime);
         }
-        return events.save(new Event(title, capacity, registrationDeadline, startTime, endTime, organizerId));
+        return events.save(new Event(title, capacity, extraCapacity, registrationDeadline,
+                startTime, endTime, organizerId));
     }
 
     /** SR-2: the deadline is before the start time and later than the time of creation. */
