@@ -73,6 +73,8 @@ class RegistrationLockDeadlineIT {
     void removeOwnData() {
         registrations.deleteAll(registrations.findByEventIdOrderByRequestedAtAsc(eventId));
         events.deleteById(eventId);
+        // The test moves the shared clock past the deadline; put it back so other test classes start from the default.
+        clock.setTo(Instant.parse("2026-12-10T09:00:00Z"));
     }
 
     /** AC3: received before the deadline, waited for the lock past the deadline, still registered. */
