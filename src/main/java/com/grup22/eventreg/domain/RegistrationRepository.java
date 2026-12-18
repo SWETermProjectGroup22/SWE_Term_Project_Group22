@@ -21,6 +21,26 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
     long countByEventIdAndStatusAndPlace(UUID eventId, RegistrationStatus status, PlaceType place);
 
     /**
+     * SR-12: the number of entries of one event in each state and place type (ADR-005); place is null
+     * for Waitlisted entries. A combination without entries has no row.
+     */
+    @Query("""
+            SELECT r.status AS status, r.place AS place, COUNT(r) AS entries
+            FROM Registration r
+            WHERE r.eventId = :eventId
+            GROUP BY r.status, r.place
+            """)
+    List<EntryCount> countByStatusAndPlace(@Param("eventId") UUID eventId);
+
+    interface EntryCount {
+        RegistrationStatus getStatus();
+
+        PlaceType getPlace();
+
+        long getEntries();
+    }
+
+    /**
      * SR-6: Waitlisted entries of the same event that are ahead of the given entry, + 1.
      * Order: requested_at, then request_seq (handling order, A9).
      */

@@ -29,6 +29,8 @@
 	<properties>
 		<java.version>21</java.version>
 		<jacoco.version>0.8.16</jacoco.version>
+		<!-- EVR-60: 3.3.0 is built on Spring Boot 4.2.0 (its parent pom) -->
+		<springdoc.version>3.3.0</springdoc.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -54,6 +56,12 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+		<dependency>
+			<!-- EVR-60: Swagger UI and the OpenAPI description (NFR-4 session, demo) -->
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>${springdoc.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
