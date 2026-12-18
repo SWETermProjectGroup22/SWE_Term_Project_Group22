@@ -68,6 +68,15 @@ public class Registration {
     }
 
     /**
+     * SR-10: records the attendance result (ATTENDED or NO_SHOW). SR-11: only a Registered entry can
+     * change to these states; the time window and the role are checked by the service and the role table.
+     */
+    public void markAttendance(RegistrationStatus result) {
+        checkCanChangeTo(result);
+        this.status = result;
+    }
+
+    /**
      * SR-11: rejects a change that the state model does not allow, without changing the entry.
      * Public so that a service can check the state before its own rules (e.g. SR-9 after SR-11).
      */

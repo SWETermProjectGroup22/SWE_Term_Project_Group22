@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface RegistrationRepository extends JpaRepository<Registration, UUID> {
@@ -34,4 +35,11 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
             WHERE me.id = :registrationId
             """, nativeQuery = true)
     int waitingListPosition(@Param("registrationId") UUID registrationId);
+
+    /**
+     * ADR-002 decision point 1: only the event id is read before the event is locked, so the entry itself
+     * is loaded after the lock and its state is current. Identical to the query of PR #36 (EVR-49).
+     */
+    @Query("SELECT r.eventId FROM Registration r WHERE r.id = :registrationId")
+    Optional<UUID> findEventIdById(@Param("registrationId") UUID registrationId);
 }
