@@ -78,6 +78,17 @@ public class Registration {
         }
     }
 
+    /**
+     * SR-8: a Waitlisted entry takes the place freed by a cancelled Registered entry.
+     * SR-11: only a Waitlisted entry can be promoted.
+     * ADR-005 point 4: the promoted entry gets the type of the freed place.
+     */
+    public void promote(PlaceType freedPlace) {
+        checkCanChangeTo(RegistrationStatus.REGISTERED);
+        this.status = RegistrationStatus.REGISTERED;
+        this.place = freedPlace;
+    }
+
     public UUID getId() { return id; }
     public UUID getEventId() { return eventId; }
     public String getStudentId() { return studentId; }
