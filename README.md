@@ -47,7 +47,7 @@ no default and refuses to start without it (see [Test deploy](#test-deploy)).
 
 ### Demo users and login
 
-Every endpoint except `/actuator/health` needs HTTP Basic login (SR-15). The demo users
+Every endpoint except `/actuator/health` and Swagger UI needs HTTP Basic login (SR-15). The demo users
 are in memory and share `DEMO_PASSWORD`:
 
 | User | Role | May |
@@ -84,6 +84,13 @@ curl -u ORG-01:$P http://localhost:8080/api/events/$EVENT/registrations
 Cancelling is `POST /api/registrations/{id}/cancel`. Until EVR-36 is merged it still
 takes the caller from the query (`?actorId=S-0001&role=STUDENT`); after EVR-36 the
 caller comes from the login. The full API is in the SRS (section 7.1) in Confluence.
+
+### Swagger UI
+
+With the app running, open <http://localhost:8080/swagger-ui/index.html> (the OpenAPI description is at
+`/v3/api-docs`). Both open without a login; to call the API, click **Authorize** and log in with a
+demo user and `DEMO_PASSWORD`. Every request then carries that login, so the role table above still
+applies (EVR-60; used for the NFR-4 session and the demo).
 
 ## Tests
 

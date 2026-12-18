@@ -251,3 +251,14 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `a4ca3e7`, the count query groups by state and place (`countByStatusAndPlace`), and the service adds up the counts of a state and keeps the Registered counts of MAIN and EXTRA apart; `registered` stays the sum of both. [CI run 50137575720](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50137575720) (success), full suite 102 tests (3 unit, 99 integration), 0 failures. |
 | Refactor | None: the query of cycle 1 was extended in Green, so there is still one query. |
 | Note | An Attended and a Cancelled entry in an extra place are part of the test, so that they are not counted as Registered. Whether the extra places are opened (SR-17) is the last part of AC6 and is added after EVR-30. |
+
+## EVR-60 · NFR-4 (demo, usability session): Swagger UI and the OpenAPI description open without a login and declare HTTP Basic
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-60, `SwaggerUiIT` (AC2 `apiDescriptionOpensWithoutALoginAndListsTheApi`, `swaggerUiOpensWithoutALogin`; AC3 `apiDescriptionDeclaresHttpBasicForTheWholeApi`; guards `apiStillNeedsALogin`, `pathNotInTheRoleTableIsStillDenied`). Source: NFR-4 session (EVR-59) and the demo of 26 Dec use Swagger UI (raised by Gökçe, 17 Dec); SR-15 role table (EVR-35), ADR-003 (HTTP Basic) |
+| Author(s) | Ege |
+| Red | `febdddf`, tag `tdd/EVR-60-red`, [CI run 50284248304](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50284248304) (failure: `build-and-test` failed with `Tests run: 120, Failures: 3`; `image` and `deploy-test` skipped). The three new tests fail on behaviour, not on compilation: `Status expected:<200> but was:<401>`, because the role table denies every path that is not listed. The two guards pass at Red and must keep passing. |
+| Green | `bfdcf5f`: `springdoc-openapi-starter-webmvc-ui` 3.3.0 (its parent is Spring Boot 4.2.0, our version); `/v3/api-docs/**` and `/swagger-ui/**` open in `SecurityConfig`, every `/api` row unchanged and deny by default kept; `OpenApiConfig` declares the HTTP Basic scheme `basicAuth` for the whole API. [CI run 50284780257](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50284780257) (success: `Tests run: 120, Failures: 0`; `image`, `deploy-test` and `startup-time` green). |
+| Refactor | None: one dependency, one configuration class and one row in the role table. |
+| Note | AC4 checked by hand on 18 Dec on a local `docker compose up --build`: after Authorize as `S-0001`, a registration returned 201 REGISTERED and its cancellation 200 CANCELLED (the cancel still asks for `actorId` and `role` until EVR-36). |
