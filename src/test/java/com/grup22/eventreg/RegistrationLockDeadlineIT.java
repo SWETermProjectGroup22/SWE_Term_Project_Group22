@@ -63,7 +63,7 @@ class RegistrationLockDeadlineIT {
     void createEventWithFreePlaces() {
         // The clock bean is shared with other test classes; start from a known instant before the deadline.
         clock.setTo(Instant.parse("2026-12-10T09:00:00Z"));
-        Event event = eventService.createEvent("Lock and deadline workshop", 10,
+        Event event = eventService.createEvent("Lock and deadline workshop", 10, 0,
                 DEADLINE, Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();
