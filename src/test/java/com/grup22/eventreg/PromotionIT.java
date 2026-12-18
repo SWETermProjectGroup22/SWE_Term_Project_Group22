@@ -190,6 +190,12 @@ class PromotionIT {
         assertThat(statusOf(second.getId())).isEqualTo(RegistrationStatus.REGISTERED);
         assertThat(countWithStatus(RegistrationStatus.REGISTERED)).isEqualTo(1);
         assertThat(countWithStatus(RegistrationStatus.WAITLISTED)).isZero();
+
+        // The freed place can be used: the next request takes it as a main place (review of PR #36).
+        Registration next = registerOneMinuteLater("S-0003");
+        assertThat(statusOf(next.getId())).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(placeOf(next.getId())).isEqualTo(PlaceType.MAIN);
+        assertThat(countWithStatus(RegistrationStatus.REGISTERED)).isEqualTo(2);
     }
 
     // --- AC3: cancelling a Waitlisted entry ----------------------------------------------------------
