@@ -165,6 +165,21 @@ class PromotionIT {
         assertThat(countWithStatus(RegistrationStatus.REGISTERED)).isEqualTo(2);
     }
 
+    /** SR-7 + SR-14: a rejected cancellation changes nothing, so nobody is promoted (review of PR #36). */
+    @Test
+    void cancelByAnotherStudentIsRejectedAndPromotesNobody() {
+        Registration third = registerOneMinuteLater("S-0003");
+
+        assertThatThrownBy(() -> registrationService.cancel(first.getId(), student("S-0002")))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("FORBIDDEN");
+
+        assertThat(statusOf(first.getId())).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(statusOf(third.getId())).isEqualTo(RegistrationStatus.WAITLISTED);
+        assertThat(countWithStatus(RegistrationStatus.REGISTERED)).isEqualTo(2);
+        assertThat(countWithStatus(RegistrationStatus.WAITLISTED)).isEqualTo(1);
+    }
+
     // --- AC2: empty waiting list -------------------------------------------------------------------
 
     @Test
