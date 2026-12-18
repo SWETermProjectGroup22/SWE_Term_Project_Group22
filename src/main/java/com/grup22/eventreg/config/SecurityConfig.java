@@ -59,6 +59,7 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/events").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}").hasAnyRole(ORGANIZER, STUDENT)
+                        .requestMatchers(HttpMethod.GET, "/api/events/{eventId}/summary").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.POST, "/api/events/{eventId}/registrations").hasAnyRole(ORGANIZER, STUDENT)
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}/registrations").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.POST, "/api/registrations/{registrationId}/cancel").hasAnyRole(ORGANIZER, STUDENT)
