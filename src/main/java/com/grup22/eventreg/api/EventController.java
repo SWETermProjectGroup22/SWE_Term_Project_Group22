@@ -2,6 +2,8 @@ package com.grup22.eventreg.api;
 
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.service.EventService;
+import com.grup22.eventreg.service.EventSummary;
+import com.grup22.eventreg.service.EventSummaryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,9 +25,11 @@ import java.util.UUID;
 public class EventController {
 
     private final EventService eventService;
+    private final EventSummaryService eventSummaryService;
 
-    public EventController(EventService eventService) {
+    public EventController(EventService eventService, EventSummaryService eventSummaryService) {
         this.eventService = eventService;
+        this.eventSummaryService = eventSummaryService;
     }
 
     /**
@@ -62,5 +66,11 @@ public class EventController {
     @GetMapping("/{eventId}")
     public EventResponse get(@PathVariable UUID eventId) {
         return EventResponse.from(eventService.getEvent(eventId));
+    }
+
+    /** SR-12 (EVR-50): Organizer only, see the role table in SecurityConfig. */
+    @GetMapping("/{eventId}/summary")
+    public EventSummary summary(@PathVariable UUID eventId) {
+        return eventSummaryService.summarize(eventId);
     }
 }
