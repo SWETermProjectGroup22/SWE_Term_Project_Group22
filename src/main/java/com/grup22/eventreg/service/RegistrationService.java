@@ -7,6 +7,8 @@ import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
+import com.grup22.eventreg.domain.StateChange;
+import com.grup22.eventreg.domain.StateChangeRepository;
 import com.grup22.eventreg.error.DomainException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,13 +33,16 @@ public class RegistrationService {
     private final EventService eventService;
     private final EventRepository events;
     private final RegistrationRepository registrations;
+    private final StateChangeRepository stateChanges;
     private final Clock clock;
 
     public RegistrationService(EventService eventService, EventRepository events,
-                               RegistrationRepository registrations, Clock clock) {
+                               RegistrationRepository registrations, StateChangeRepository stateChanges,
+                               Clock clock) {
         this.eventService = eventService;
         this.events = events;
         this.registrations = registrations;
+        this.stateChanges = stateChanges;
         this.clock = clock;
     }
 
@@ -60,13 +65,24 @@ public class RegistrationService {
                 eventId, RegistrationStatus.REGISTERED, PlaceType.MAIN);
         if (inMainPlaces < event.getCapacity()) {
             // Decision table R1: a free main place is taken as a main place.
-            return registrations.save(new Registration(eventId, studentId,
-                    RegistrationStatus.REGISTERED, PlaceType.MAIN, now));
+            return recordNewEntry(registrations.save(new Registration(eventId, studentId,
+                    RegistrationStatus.REGISTERED, PlaceType.MAIN, now)), studentId);
         }
         // SR-6: a request for a full event is waitlisted. CR-1 R4/R5: an unmarked student does not take
         // an extra place while the extra places are not opened (opening them is SR-17, EVR-30).
-        return registrations.save(new Registration(eventId, studentId,
-                RegistrationStatus.WAITLISTED, null, now));
+        return recordNewEntry(registrations.save(new Registration(eventId, studentId,
+                RegistrationStatus.WAITLISTED, null, now)), studentId);
+    }
+
+    /**
+     * SR-13 (EVR-38): a new entry gets one record, no previous state, in the same transaction. The actor
+     * is the student of the request until EVR-36 takes it from the login. Rejected requests throw before
+     * this point, so they record nothing.
+     */
+    private Registration recordNewEntry(Registration entry, String actorId) {
+        stateChanges.save(new StateChange(entry.getId(), null, entry.getStatus(),
+                entry.getRequestedAt(), actorId, null));
+        return entry;
     }
 
     /**
