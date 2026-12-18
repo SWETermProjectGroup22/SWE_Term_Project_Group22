@@ -113,6 +113,21 @@ class EventSummaryIT {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
+    /**
+     * AC4 (SR-12 "an Organizer", SR-15). Guard, added after the review of PR #40: an Organizer who does
+     * not organize the event also gets the summary. The role table allows every Organizer, so this test
+     * passes without a code change; it shows that this is intended.
+     */
+    @Test
+    void organizerOfAnotherEventCanSeeTheSummary() throws Exception {
+        storeEntriesInEveryState();
+
+        mvc.perform(get("/api/events/" + eventId + "/summary").with(asOrganizer("ORG-02")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eventId").value(eventId.toString()))
+                .andExpect(jsonPath("$.registered").value(4));
+    }
+
     /** AC5. Guard: the skeleton changes nothing either, so it passes at Red. */
     @Test
     void requestingTheSummaryChangesNoEntryAndNoEvent() throws Exception {
