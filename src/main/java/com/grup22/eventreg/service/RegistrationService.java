@@ -113,6 +113,15 @@ public class RegistrationService {
     }
 
     /**
+     * SR-10 (EVR-51): marks a Registered entry Attended or NoShow.
+     * Skeleton for the TDD Red step: no rule yet, the entry is returned unchanged.
+     */
+    public Registration markAttendance(UUID registrationId, RegistrationStatus result) {
+        return registrations.findById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+    }
+
+    /**
      * SR-6: position of a Waitlisted entry on its event's waiting list (1 = next in line).
      * Computed from (requested_at, request_seq), not stored (decision of 13 Dec on EVR-22), so the
      * entries behind a cancelled or promoted one move up without renumbering (A10).
