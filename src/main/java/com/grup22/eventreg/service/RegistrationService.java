@@ -69,14 +69,31 @@ public class RegistrationService {
                 RegistrationStatus.WAITLISTED, null, now));
     }
 
+    /**
+     * SR-7, SR-11, SR-9, then SR-8 in one transaction. ADR-002 decision point 1: read only the event id,
+     * lock the event, then load the entry and check it, so two cancellations of entries of the same
+     * event are handled one after another and cannot promote more entries than places were freed.
+     */
     public Registration cancel(UUID registrationId, Actor actor) {
+        UUID eventId = registrations.findEventIdById(registrationId)
+                .orElseThrow(() -> registrationNotFound(registrationId));
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = findRegistration(registrationId);
-        Event event = eventService.getEvent(registration.getEventId());
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, event, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
         checkCancellationTimeLimit(registration, event);
+        boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
         registration.cancel();
+        // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
+        // A cancelled Waitlisted entry frees no place: nobody is promoted.
+        if (freesAPlace) {
+            // ADR-005 point 4: read the place only after the state check; the promoted entry takes
+            // the place the cancelled entry freed (always MAIN until extra places exist, EVR-30).
+            PlaceType freedPlace = registration.getPlace();
+            registrations.findEarliestWaitlisted(eventId).ifPresent(next -> next.promote(freedPlace));
+        }
         return registration;
     }
 
@@ -99,7 +116,11 @@ public class RegistrationService {
     /** An unknown registration id is answered with NOT_FOUND (SR-14). */
     private Registration findRegistration(UUID registrationId) {
         return registrations.findById(registrationId)
-                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+                .orElseThrow(() -> registrationNotFound(registrationId));
+    }
+
+    private static DomainException registrationNotFound(UUID registrationId) {
+        return new DomainException("NOT_FOUND", "Registration not found: " + registrationId);
     }
 
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
