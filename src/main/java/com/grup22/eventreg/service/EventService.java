@@ -59,4 +59,9 @@ public class EventService {
         return events.findById(eventId)
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
     }
+
+    /** SR-17 (EVR-30): skeleton, opens nothing yet. */
+    public Event openExtraPlaces(UUID eventId) {
+        return getEvent(eventId);
+    }
 }
