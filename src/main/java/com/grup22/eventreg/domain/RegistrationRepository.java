@@ -37,9 +37,23 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
     int waitingListPosition(@Param("registrationId") UUID registrationId);
 
     /**
-     * ADR-002 decision point 1: only the event id is read before the event is locked, so the entry itself
-     * is loaded after the lock and its state is current. Identical to the query of PR #36 (EVR-49).
+     * ADR-002 decision point 1, cancel path (SR-8) and attendance path (SR-10): only the event id is read
+     * before the event is locked, so the entry itself is loaded after the lock and its state is current.
      */
     @Query("SELECT r.eventId FROM Registration r WHERE r.id = :registrationId")
     Optional<UUID> findEventIdById(@Param("registrationId") UUID registrationId);
+
+    /**
+     * SR-8: the earliest Waitlisted entry of the event, in waiting-list order
+     * (requested_at, then request_seq; the same order as SR-6).
+     */
+    @Query(value = """
+            SELECT *
+            FROM registration
+            WHERE event_id = :eventId
+              AND status = 'WAITLISTED'
+            ORDER BY requested_at, request_seq
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<Registration> findEarliestWaitlisted(@Param("eventId") UUID eventId);
 }
