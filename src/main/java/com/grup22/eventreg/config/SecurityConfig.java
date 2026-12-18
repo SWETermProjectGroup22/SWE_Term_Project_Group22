@@ -59,6 +59,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/events/{eventId}/registrations").hasAnyRole(ORGANIZER, STUDENT)
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}/registrations").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.POST, "/api/registrations/{registrationId}/cancel").hasAnyRole(ORGANIZER, STUDENT)
+                        .requestMatchers(HttpMethod.POST, "/api/registrations/{registrationId}/attendance").hasRole(ORGANIZER)
                         .anyRequest().denyAll())
                 .httpBasic(basic -> basic.authenticationEntryPoint(unauthenticated))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(unauthenticated).accessDeniedHandler(forbidden));

@@ -6,6 +6,7 @@ import com.grup22.eventreg.domain.RegistrationStatus;
 import com.grup22.eventreg.service.RegistrationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -74,6 +75,17 @@ public class RegistrationController {
                                        @RequestParam String actorId,
                                        @RequestParam Actor.Role role) {
         return toResponse(registrationService.cancel(registrationId, new Actor(actorId, role)));
+    }
+
+    /** SR-10: the attendance result, ATTENDED or NO_SHOW. */
+    public record AttendanceRequest(@NotNull RegistrationStatus status) {
+    }
+
+    /** SR-10 (EVR-51): an Organizer marks a Registered entry Attended or NoShow. */
+    @PostMapping("/api/registrations/{registrationId}/attendance")
+    public RegistrationResponse markAttendance(@PathVariable UUID registrationId,
+                                               @Valid @RequestBody AttendanceRequest request) {
+        return toResponse(registrationService.markAttendance(registrationId, request.status()));
     }
 
     private RegistrationResponse toResponse(Registration registration) {
