@@ -134,6 +134,34 @@ public class RegistrationService {
     }
 
     /**
+     * SR-10 (EVR-51): an Organizer marks a Registered entry Attended or NoShow, only between the start
+     * and the end of the event (both instants included, US-13 AC1). Any Organizer may mark (CL-4); the
+     * role is checked by the role table (SR-15). Order of checks: result value, SR-11 (state), SR-10 (time).
+     * ADR-002 decision point 1: only the event id is read before the event lock, so the entry is loaded
+     * after the lock and two markings of the same entry cannot both see it as Registered.
+     */
+    public Registration markAttendance(UUID registrationId, RegistrationStatus result) {
+        if (result != RegistrationStatus.ATTENDED && result != RegistrationStatus.NO_SHOW) {
+            throw new DomainException("VALIDATION_ERROR",
+                    "Attendance result must be ATTENDED or NO_SHOW, not " + result);
+        }
+        UUID eventId = registrations.findEventIdById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
+        Registration registration = registrations.findById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        registration.checkCanChangeTo(result);
+        Instant now = Instant.now(clock);
+        if (now.isBefore(event.getStartTime()) || now.isAfter(event.getEndTime())) {
+            throw new DomainException("ATTENDANCE_CLOSED",
+                    "Attendance for event " + eventId + " can only be marked between its start and its end");
+        }
+        registration.markAttendance(result);
+        return registration;
+    }
+
+    /**
      * SR-6: position of a Waitlisted entry on its event's waiting list (1 = next in line).
      * Computed from (requested_at, request_seq), not stored (decision of 13 Dec on EVR-22), so the
      * entries behind a cancelled or promoted one move up without renumbering (A10).
