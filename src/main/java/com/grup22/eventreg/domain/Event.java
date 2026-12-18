@@ -26,6 +26,10 @@ public class Event {
     @Column(name = "extra_capacity", nullable = false)
     private int extraCapacity;
 
+    /** SR-17 / EVR-30: false until an Organizer opens the unused extra places; opening is one-way (H5). */
+    @Column(name = "extra_places_opened", nullable = false)
+    private boolean extraPlacesOpened;
+
     @Column(name = "registration_deadline", nullable = false)
     private Instant registrationDeadline;
 
@@ -54,6 +58,11 @@ public class Event {
         this.organizerId = organizerId;
     }
 
+    /** SR-17: one-way, there is no closing (H5). The checks are in EventService. */
+    public void openExtraPlaces() {
+        this.extraPlacesOpened = true;
+    }
+
     public UUID getId() { return id; }
     public String getTitle() { return title; }
     public int getCapacity() { return capacity; }
@@ -62,4 +71,5 @@ public class Event {
     public Instant getEndTime() { return endTime; }
     public String getOrganizerId() { return organizerId; }
     public int getExtraCapacity() { return extraCapacity; }
+    public boolean isExtraPlacesOpened() { return extraPlacesOpened; }
 }
