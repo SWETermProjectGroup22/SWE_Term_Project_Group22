@@ -28,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 13 Dec, G5; Requirement Change Log CR-1).
  * AC1: an unmarked earlier entry and a marked later entry are listed marked first.
  * AC2: two marked entries keep request-time order between them.
+ * Cycle 2: a promotion after a cancellation (SR-8) takes the same order, so the next promoted entry is
+ * always the one listed first (decision table rules C1 and C2 for a freed main place).
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -42,6 +44,7 @@ class RoleHolderWaitingOrderIT {
     @Autowired TestClock clock;
 
     private UUID eventId;
+    private Registration first;
 
     @BeforeEach
     void createFullEventWithCapacityTwo() {
@@ -50,7 +53,7 @@ class RoleHolderWaitingOrderIT {
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();
-        registrationService.register(eventId, "S-0001");
+        first = registrationService.register(eventId, "S-0001");
         registrationService.register(eventId, "S-0002");
     }
 
@@ -94,5 +97,44 @@ class RoleHolderWaitingOrderIT {
         assertThat(registrationService.waitingListPosition(markedFirst.getId())).isEqualTo(1);
         assertThat(registrationService.waitingListPosition(markedSecond.getId())).isEqualTo(2);
         assertThat(registrationService.waitingListPosition(unmarked.getId())).isEqualTo(3);
+    }
+
+    // --- Cycle 2: the promotion (SR-8) takes the same order ----------------------------------------
+
+    /** C1: a freed main place goes to the role-holder, although the unmarked entry was requested earlier. */
+    @Test
+    void cancellationPromotesAMarkedLaterEntryBeforeAnUnmarkedEarlierEntry() {
+        clock.advance(Duration.ofMinutes(1));
+        Registration unmarkedEarlier = registrationService.register(eventId, "S-0003");
+        clock.advance(Duration.ofMinutes(1));
+        Registration markedLater = registrationService.register(eventId, "S-0004");
+        registrationService.markRoleHolder(markedLater.getId(), ORGANIZER);
+
+        registrationService.cancel(first.getId(), ORGANIZER);
+
+        assertThat(markedLater.getStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(unmarkedEarlier.getStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
+        assertThat(registrationService.waitingListPosition(unmarkedEarlier.getId())).isEqualTo(1);
+    }
+
+    /** Between two role-holders the request time decides, not the marking time. */
+    @Test
+    void cancellationPromotesTheEarlierRequestedOfTwoMarkedEntries() {
+        clock.advance(Duration.ofMinutes(1));
+        Registration unmarked = registrationService.register(eventId, "S-0003");
+        clock.advance(Duration.ofMinutes(1));
+        Registration markedFirst = registrationService.register(eventId, "S-0004");
+        clock.advance(Duration.ofMinutes(1));
+        Registration markedSecond = registrationService.register(eventId, "S-0005");
+        registrationService.markRoleHolder(markedSecond.getId(), ORGANIZER);
+        registrationService.markRoleHolder(markedFirst.getId(), ORGANIZER);
+
+        registrationService.cancel(first.getId(), ORGANIZER);
+
+        assertThat(markedFirst.getStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(markedSecond.getStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
+        assertThat(unmarked.getStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
+        assertThat(registrationService.waitingListPosition(markedSecond.getId())).isEqualTo(1);
+        assertThat(registrationService.waitingListPosition(unmarked.getId())).isEqualTo(2);
     }
 }
