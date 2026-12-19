@@ -307,3 +307,14 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `98e230a`: the three-argument `markAttendance` marks through the existing method and then saves one `StateChange` (REGISTERED, the result, time from the clock, actor the marking Organizer, cause null) in the same transaction. The previous state is always REGISTERED, because SR-11 lets only a Registered entry reach ATTENDED or NO_SHOW; a rejected marking throws before the record. [CI run 50520733286](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50520733286) (success: `Tests run: 147, Failures: 0`; all four jobs green). |
 | Refactor | None yet: the two-argument method stays for the attendance endpoint and for `AttendanceIT` (EVR-51). It is removed when the endpoint takes the actor from the login; the endpoint then calls the three-argument method. |
 | Note | Until that switch an attendance marked through the API is not recorded; the switch is part of EVR-38 and comes before review (way of reading the login to be agreed with Gökçe for EVR-36). |
+
+## EVR-38 · SR-13: a rolled-back state change leaves no record (guard, no Red)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeRollbackIT` (`rolledBackRegistrationLeavesNoRecord`, `rolledBackCancellationWithPromotionLeavesNoRecord`, `rolledBackAttendanceMarkingLeavesNoRecord`). Source: SR-13, AC of EVR-38 "the record is written in the same transaction: if the state change is rolled back, no record remains" |
+| Author(s) | Ege |
+| Red | None: cycles 1-3 already save the record in the transaction of the change, so the three tests passed when written (`e444dee`). This is a guard, not a TDD cycle. To check that it can fail, the save of a record for an existing entry was moved into its own transaction (`REQUIRES_NEW`) locally and not committed: `rolledBackCancellationWithPromotionLeavesNoRecord` and `rolledBackAttendanceMarkingLeavesNoRecord` failed on the record count (`expected: 2L`, `expected: 1L`). For a new entry the foreign key already rejects a record written outside the transaction of the entry. |
+| Green | No production change. Full suite green locally (150 integration tests). |
+| Refactor | None. |
+| Note | The class has no class-level `@Transactional`: the setup is committed, the operation runs in a transaction marked rollback-only, and the counts are read after it ended. It removes its own rows (state-change records first, foreign key). |
