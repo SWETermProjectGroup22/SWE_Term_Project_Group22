@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.endsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -253,7 +254,8 @@ class CancellationTimeLimitIT {
                         .param("actorId", "S-0001").param("role", "STUDENT"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CANCELLATION_CLOSED"))
-                .andExpect(jsonPath("$.message").isNotEmpty());
+                .andExpect(jsonPath("$.message").value(
+                        endsWith("cancellations were accepted until " + LIMIT + " (UTC)")));
 
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.REGISTERED);
         assertThat(statusOf(waitlisted)).isEqualTo(RegistrationStatus.WAITLISTED);

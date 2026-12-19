@@ -151,7 +151,7 @@ public class RegistrationService {
         if (Instant.now(clock).isAfter(limit)) {
             throw new DomainException("CANCELLATION_CLOSED",
                     "Cancellation is closed for event " + event.getId()
-                            + ": this request was accepted until " + limit);
+                            + ": cancellations were accepted until " + limit + " (UTC)");
         }
     }
 
