@@ -14,7 +14,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -23,6 +26,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * EVR-38 / SR-13 (A22): every change of an entry's state is recorded with the previous state, the new
@@ -37,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Cycle 3: marking attendance adds REGISTERED -> ATTENDED or NO_SHOW with the marking Organizer as actor.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
 @Transactional
 class StateChangeLogIT {
@@ -51,6 +57,7 @@ class StateChangeLogIT {
     @Autowired StateChangeRepository stateChanges;
     @Autowired TestClock clock;
     @Autowired EntityManager entityManager;
+    @Autowired MockMvc mvc;
 
     private UUID eventId;
 
@@ -188,6 +195,28 @@ class StateChangeLogIT {
                     assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.NO_SHOW);
                     assertThat(record.getActorId()).isEqualTo("ORG-01");
                     assertThat(record.getCause()).isNull();
+                });
+    }
+
+    /**
+     * ADR-003 decision point 2: the attendance endpoint takes the actor from the login, not from the
+     * request. ORG-02 logs in and marks; the record names ORG-02 (asked by Gökçe on PR #46).
+     */
+    @Test
+    void attendanceMarkedThroughTheApiRecordsTheLoggedInOrganizerAsActor() throws Exception {
+        Registration entry = registrationService.register(eventId, "S-0001");
+        clock.setTo(DURING_EVENT);
+
+        mvc.perform(post("/api/registrations/{id}/attendance", entry.getId())
+                        .with(TestLogin.asOrganizer("ORG-02"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ATTENDED\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(recordsOf(entry)).filteredOn(record -> record.getPreviousStatus() != null)
+                .singleElement().satisfies(record -> {
+                    assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.ATTENDED);
+                    assertThat(record.getActorId()).isEqualTo("ORG-02");
                 });
     }
 
