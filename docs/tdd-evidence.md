@@ -318,3 +318,15 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | No production change. Full suite green locally (150 integration tests). |
 | Refactor | None. |
 | Note | The class has no class-level `@Transactional`: the setup is committed, the operation runs in a transaction marked rollback-only, and the counts are read after it ended. It removes its own rows (state-change records first, foreign key). |
+
+
+## EVR-38 · SR-13: attendance marked through the API records the logged-in Organizer (cycle 4)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT.attendanceMarkedThroughTheApiRecordsTheLoggedInOrganizerAsActor`; `AttendanceIT` (EVR-51) changed in Refactor. Source: SR-13; ADR-003 decision point 2 (the actor comes from the login); test asked by Gökçe on PR #46 (19 Dec) |
+| Author(s) | Ege |
+| Red | `48557f5`, tag `tdd/EVR-38-red-api-actor`, [CI run 50532679246](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50532679246) (failure: `build-and-test` failed with `Tests run: 151, Failures: 1`; `image` and `deploy-test` skipped). ORG-02 logs in and marks ATTENDED over HTTP; the request answers 200 but no record is added (`Expected size: 1 but was: 0`), because the endpoint still called the two-argument method. |
+| Green | `353409e`: `CurrentActor.from(Authentication)` in the api package (login name as id, role from the `ROLE_` authority; agreed with Gökçe, so the domain does not depend on Spring Security, ADR-003 point 3), and the attendance endpoint takes `Authentication` and calls the three-argument method. [CI run 50533044285](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50533044285) (success: `Tests run: 151, Failures: 0`; all four jobs green). |
+| Refactor | `f6af79a`: the two-argument `markAttendance` is removed; the remaining method checks, marks and records. `AttendanceIT` (Gökçe, EVR-51) passes an Organizer to the service in 10 calls; no assertion changed. Full suite green locally (151 integration tests). |
+| Note | EVR-36 uses the same `CurrentActor` for cancel and register (Gökçe updates the scope of EVR-36). |
