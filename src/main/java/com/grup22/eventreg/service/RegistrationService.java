@@ -79,8 +79,7 @@ public class RegistrationService {
                 .orElseThrow(() -> registrationNotFound(registrationId));
         Event event = events.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
-        Registration registration = registrations.findById(registrationId)
-                .orElseThrow(() -> registrationNotFound(registrationId));
+        Registration registration = findRegistration(registrationId);
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, event, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
@@ -96,6 +95,28 @@ public class RegistrationService {
             registrations.findEarliestWaitlisted(eventId).ifPresent(next -> next.promote(freedPlace));
         }
         return registration;
+    }
+
+    /**
+     * SR-16 (CR-1): an Organizer marks an entry as a role-holder. Any Organizer may mark, not only
+     * the organizer of the event (direction team, same standing: 13 Dec, G17). A Student is
+     * rejected with FORBIDDEN and the entry does not change (AC4). The role check comes before the
+     * lookup, so a Student gets FORBIDDEN for any id and cannot learn which entries exist (review of PR #25).
+     */
+    public Registration markRoleHolder(UUID registrationId, Actor actor) {
+        if (actor.role() != Actor.Role.ORGANIZER) {
+            throw new DomainException("FORBIDDEN",
+                    "Only an Organizer can mark a role-holder on registration " + registrationId);
+        }
+        Registration registration = findRegistration(registrationId);
+        registration.markAsRoleHolder();
+        return registration;
+    }
+
+    /** An unknown registration id is answered with NOT_FOUND (SR-14). */
+    private Registration findRegistration(UUID registrationId) {
+        return registrations.findById(registrationId)
+                .orElseThrow(() -> registrationNotFound(registrationId));
     }
 
     private static DomainException registrationNotFound(UUID registrationId) {
