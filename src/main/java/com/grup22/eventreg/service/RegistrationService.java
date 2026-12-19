@@ -188,26 +188,15 @@ public class RegistrationService {
     }
 
     /**
-     * SR-10 with SR-13 (EVR-38, cycle 3): the marking of {@link #markAttendance(UUID, RegistrationStatus)}
-     * with the Organizer who marks as the actor of the state-change record; the cause is empty. SR-11:
-     * only a Registered entry reaches ATTENDED or NO_SHOW, so the previous state is always REGISTERED.
-     * A rejected marking throws before the record. The attendance endpoint switches to this method when
-     * it takes the actor from the login (EVR-36); the two-argument method is then removed.
-     */
-    public Registration markAttendance(UUID registrationId, RegistrationStatus result, Actor actor) {
-        Registration registration = markAttendance(registrationId, result);
-        recordChange(registration, RegistrationStatus.REGISTERED, Instant.now(clock), actor.id(), null);
-        return registration;
-    }
-
-    /**
      * SR-10 (EVR-51): an Organizer marks a Registered entry Attended or NoShow, only between the start
      * and the end of the event (both instants included, US-13 AC1). Any Organizer may mark (CL-4); the
      * role is checked by the role table (SR-15). Order of checks: result value, SR-11 (state), SR-10 (time).
      * ADR-002 decision point 1: only the event id is read before the event lock, so the entry is loaded
      * after the lock and two markings of the same entry cannot both see it as Registered.
+     * SR-13 (EVR-38): the Organizer who marks is the actor of the state-change record; the cause is empty.
+     * SR-11 lets only a Registered entry reach ATTENDED or NO_SHOW, so the previous state is REGISTERED.
      */
-    public Registration markAttendance(UUID registrationId, RegistrationStatus result) {
+    public Registration markAttendance(UUID registrationId, RegistrationStatus result, Actor actor) {
         if (result != RegistrationStatus.ATTENDED && result != RegistrationStatus.NO_SHOW) {
             throw new DomainException("VALIDATION_ERROR",
                     "Attendance result must be ATTENDED or NO_SHOW, not " + result);
@@ -225,6 +214,7 @@ public class RegistrationService {
                     "Attendance for event " + eventId + " can only be marked between its start and its end");
         }
         registration.markAttendance(result);
+        recordChange(registration, RegistrationStatus.REGISTERED, now, actor.id(), null);
         return registration;
     }
 
