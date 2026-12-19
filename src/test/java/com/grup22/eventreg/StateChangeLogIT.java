@@ -33,7 +33,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * null -> WAITLISTED, with the student as actor (the studentId of the request until EVR-36).
  * Cycle 2: a cancellation adds REGISTERED -> CANCELLED with the caller as actor (the actor of the request
  * until EVR-36); a promotion adds WAITLISTED -> REGISTERED with actor SYSTEM and the cause
- * "CANCELLATION by <actor id>". Cycle 3 adds attendance.
+ * "CANCELLATION by <actor id>".
+ * Cycle 3: marking attendance adds REGISTERED -> ATTENDED or NO_SHOW with the marking Organizer as actor.
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -42,6 +43,8 @@ class StateChangeLogIT {
 
     private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-20T18:00:00Z");
+    /** Between the start (21 Dec 18:00) and the end (21:00) of the event: attendance may be marked. */
+    private static final Instant DURING_EVENT = Instant.parse("2026-12-21T19:00:00Z");
 
     @Autowired EventService eventService;
     @Autowired RegistrationService registrationService;
@@ -150,7 +153,58 @@ class StateChangeLogIT {
                 });
     }
 
+    // --- cycle 3: attendance ----------------------------------------------------------------------
+
+    @Test
+    void markingAttendedAddsOneRecordWithTheMarkingOrganizerAsActor() {
+        Registration entry = registrationService.register(eventId, "S-0001");
+        clock.setTo(DURING_EVENT);
+
+        // Any Organizer may mark (CL-4): ORG-02 is not the organizer of the event and is the actor.
+        registrationService.markAttendance(entry.getId(), RegistrationStatus.ATTENDED,
+                new Actor("ORG-02", Actor.Role.ORGANIZER));
+
+        assertThat(recordsOf(entry)).filteredOn(record -> record.getPreviousStatus() != null)
+                .singleElement().satisfies(record -> {
+                    assertThat(record.getPreviousStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+                    assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.ATTENDED);
+                    assertThat(record.getChangedAt()).isEqualTo(DURING_EVENT);
+                    assertThat(record.getActorId()).isEqualTo("ORG-02");
+                    assertThat(record.getCause()).isNull();
+                });
+    }
+
+    @Test
+    void markingNoShowAddsOneRecordWithTheMarkingOrganizerAsActor() {
+        Registration entry = registrationService.register(eventId, "S-0001");
+        clock.setTo(DURING_EVENT);
+
+        registrationService.markAttendance(entry.getId(), RegistrationStatus.NO_SHOW,
+                new Actor("ORG-01", Actor.Role.ORGANIZER));
+
+        assertThat(recordsOf(entry)).filteredOn(record -> record.getPreviousStatus() != null)
+                .singleElement().satisfies(record -> {
+                    assertThat(record.getPreviousStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+                    assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.NO_SHOW);
+                    assertThat(record.getActorId()).isEqualTo("ORG-01");
+                    assertThat(record.getCause()).isNull();
+                });
+    }
+
     // --- guards: a rejected request records nothing (pass before and after the change) ------------
+
+    @Test
+    void markingAttendanceBeforeTheStartAddsNoRecord() {
+        Registration entry = registrationService.register(eventId, "S-0001");
+        long before = storedRecords();
+
+        assertThatThrownBy(() -> registrationService.markAttendance(entry.getId(), RegistrationStatus.ATTENDED,
+                new Actor("ORG-01", Actor.Role.ORGANIZER)))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("ATTENDANCE_CLOSED");
+
+        assertThat(storedRecords()).isEqualTo(before);
+    }
 
     @Test
     void cancellationByAnotherStudentAddsNoRecord() {
