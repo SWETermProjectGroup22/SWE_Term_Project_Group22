@@ -189,12 +189,15 @@ public class RegistrationService {
 
     /**
      * SR-10 with SR-13 (EVR-38, cycle 3): the marking of {@link #markAttendance(UUID, RegistrationStatus)}
-     * with the Organizer who marks as the actor of the state-change record. Skeleton: nothing recorded yet.
-     * The attendance endpoint switches to this method when it takes the actor from the login (EVR-36);
-     * the two-argument method is then removed.
+     * with the Organizer who marks as the actor of the state-change record; the cause is empty. SR-11:
+     * only a Registered entry reaches ATTENDED or NO_SHOW, so the previous state is always REGISTERED.
+     * A rejected marking throws before the record. The attendance endpoint switches to this method when
+     * it takes the actor from the login (EVR-36); the two-argument method is then removed.
      */
     public Registration markAttendance(UUID registrationId, RegistrationStatus result, Actor actor) {
-        return markAttendance(registrationId, result);
+        Registration registration = markAttendance(registrationId, result);
+        recordChange(registration, RegistrationStatus.REGISTERED, Instant.now(clock), actor.id(), null);
+        return registration;
     }
 
     /**
