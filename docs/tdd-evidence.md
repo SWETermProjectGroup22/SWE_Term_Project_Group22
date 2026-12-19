@@ -285,3 +285,15 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `fc16a1a`, `waitingListPosition` counts an entry as ahead if it is marked and the given entry is not, or if both have the same mark and it was requested earlier (then `request_seq`, A9). [CI run 50004203471](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50004203471) (success), `Tests run: 91, Failures: 0` (integration) and `Tests run: 3, Failures: 0` (unit). |
 | Refactor | None: the change is one condition in the existing query, and splitting it would not make it clearer. |
 | Replaced tests | None: the three order tests of `WaitingListIT` (EVR-22) have no marked entries, and between unmarked entries the order is unchanged; all five tests of `WaitingListIT` pass without a change. |
+
+## EVR-29 · SR-8 changed by CR-1: a promotion takes role-holders first (cycle 2 of 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-29, `RoleHolderWaitingOrderIT` (`cancellationPromotesAMarkedLaterEntryBeforeAnUnmarkedEarlierEntry`, `cancellationPromotesTheEarlierRequestedOfTwoMarkedEntries`). Source: CR-1 (client meeting #2, 13 Dec, G5), decision table rule C1. The promotion after a cancellation takes the same order as the waiting list of cycle 1 |
+| Author(s) | Egehan |
+| Red | `a5a2cd1`, tag `tdd/EVR-29-red-promotion`, [CI run 50501438434](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50501438434) (failure). `Tests run: 138, Failures: 2, Errors: 0` (integration tests), both `expected: REGISTERED but was: WAITLISTED`: the marked entry was not promoted, because `findEarliestWaitlisted` ordered by request time only. All other tests passed, so it was not a compile or environment error. |
+| Green | `4c8ba48`, `findEarliestWaitlisted` orders by `role_holder DESC, requested_at, request_seq`. Local full suite with Docker before the commit: 138 integration tests and 3 unit tests, 0 failures. [CI run 50501924859](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50501924859) (success). |
+| Refactor | None: one column in the existing `ORDER BY`. |
+| Replaced tests | None: the tests of `PromotionIT` (EVR-49) have no marked entries, and between unmarked entries the order is unchanged; all nine pass without a change. |
+| Note | Only main places are freed until EVR-28 cycle 2 and EVR-30 fill extra places. The rules for a freed extra place (C3 to C5) are part of EVR-30. |
