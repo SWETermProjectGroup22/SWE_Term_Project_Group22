@@ -1,5 +1,6 @@
 package com.grup22.eventreg;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationStatus;
 import com.grup22.eventreg.domain.StateChange;
@@ -28,9 +29,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * state, the time from the clock and the actor; the cause is empty except for a promotion. A rejected
  * request records nothing.
  *
- * Cycle 1 (this class so far): a registration adds exactly one record, null -> REGISTERED or
+ * Cycle 1: a registration adds exactly one record, null -> REGISTERED or
  * null -> WAITLISTED, with the student as actor (the studentId of the request until EVR-36).
- * Cycle 2 adds cancellation and promotion, cycle 3 attendance.
+ * Cycle 2: a cancellation adds REGISTERED -> CANCELLED with the caller as actor (the actor of the request
+ * until EVR-36); a promotion adds WAITLISTED -> REGISTERED with actor SYSTEM and the cause
+ * "CANCELLATION by <actor id>". Cycle 3 adds attendance.
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -93,7 +96,74 @@ class StateChangeLogIT {
         });
     }
 
+    // --- cycle 2: cancellation and promotion ------------------------------------------------------
+
+    @Test
+    void studentCancellingARegisteredEntryAddsOneRecordWithTheStudentAsActor() {
+        Registration entry = registrationService.register(eventId, "S-0001");
+        Instant later = NOW.plusSeconds(60);
+        clock.setTo(later);
+
+        registrationService.cancel(entry.getId(), new Actor("S-0001", Actor.Role.STUDENT));
+
+        assertThat(recordsOf(entry)).filteredOn(record -> record.getPreviousStatus() != null)
+                .singleElement().satisfies(record -> {
+                    assertThat(record.getPreviousStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+                    assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.CANCELLED);
+                    assertThat(record.getChangedAt()).isEqualTo(later);
+                    assertThat(record.getActorId()).isEqualTo("S-0001");
+                    assertThat(record.getCause()).isNull();
+                });
+    }
+
+    @Test
+    void organizerCancellingAnEntryAddsOneRecordWithTheOrganizerAsActor() {
+        Registration entry = registrationService.register(eventId, "S-0001");
+
+        registrationService.cancel(entry.getId(), new Actor("ORG-01", Actor.Role.ORGANIZER));
+
+        assertThat(recordsOf(entry)).filteredOn(record -> record.getPreviousStatus() != null)
+                .singleElement().satisfies(record -> {
+                    assertThat(record.getPreviousStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+                    assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.CANCELLED);
+                    assertThat(record.getActorId()).isEqualTo("ORG-01");
+                    assertThat(record.getCause()).isNull();
+                });
+    }
+
+    @Test
+    void promotionAddsARecordWithActorSystemAndTheCancellationAsCause() {
+        Registration first = registrationService.register(eventId, "S-0001");
+        Registration waiting = registrationService.register(eventId, "S-0002");
+        Instant later = NOW.plusSeconds(120);
+        clock.setTo(later);
+
+        registrationService.cancel(first.getId(), new Actor("S-0001", Actor.Role.STUDENT));
+
+        assertThat(recordsOf(waiting)).filteredOn(record -> record.getPreviousStatus() != null)
+                .singleElement().satisfies(record -> {
+                    assertThat(record.getPreviousStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
+                    assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+                    assertThat(record.getChangedAt()).isEqualTo(later);
+                    assertThat(record.getActorId()).isEqualTo(StateChange.SYSTEM);
+                    assertThat(record.getCause()).isEqualTo("CANCELLATION by S-0001");
+                });
+    }
+
     // --- guards: a rejected request records nothing (pass before and after the change) ------------
+
+    @Test
+    void cancellationByAnotherStudentAddsNoRecord() {
+        Registration entry = registrationService.register(eventId, "S-0001");
+        long before = storedRecords();
+
+        assertThatThrownBy(() -> registrationService.cancel(entry.getId(),
+                new Actor("S-0002", Actor.Role.STUDENT)))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo("FORBIDDEN");
+
+        assertThat(storedRecords()).isEqualTo(before);
+    }
 
     @Test
     void duplicateRegistrationAddsNoRecord() {
