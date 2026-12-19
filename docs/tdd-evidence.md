@@ -285,3 +285,14 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `5cd8a9b`: `EventService.openExtraPlaces` reads the event with the lock of ADR-002 (`findByIdForUpdate`), rejects an extra quota of 0 (`NO_EXTRA_CAPACITY`) and extra places that are already opened (`EXTRA_PLACES_ALREADY_OPEN`), both 409, and then sets `Event.extraPlacesOpened`. [CI run 50298239504](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50298239504) (success, all four jobs): 136 integration tests and 3 unit tests, 0 failures. |
 | Refactor | No separate step: the only duplication, the "Event not found" error, was moved to one method in the Green commit. |
 | Note | The field and migration V6 come from PR #45. Two simultaneous openings are not tested; the lock is expected to let only the first one pass. Filling the free extra places from the waiting list, R3 and C1-C6 follow in later cycles, so SR-17 is not complete with this cycle. |
+
+## EVR-30 · SR-17 (R3): a later request takes a free extra place after the opening (cycle 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `RegisterInOpenedExtraPlacesIT` (R3 `unmarkedRequestTakesAFreeExtraPlaceAfterOpening`; boundary R3/R5 `requestAfterTheLastExtraPlaceIsWaitlisted`; guards R4 `unmarkedRequestIsWaitlistedWhileTheExtraPlacesAreNotOpened`, R1 `freeMainPlaceIsTakenBeforeAnOpenedExtraPlace`). Source: SR-17, client meeting #2 (13 Dec, G6); Decision Table - Place assignment (CR-1), rules R1, R3-R5 |
+| Author(s) | Melisa |
+| Red | `22016fa`, tag `tdd/EVR-30-red-r3`, [CI run 50509046806](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50509046806) (failure). `Tests run: 146, Failures: 2` (integration tests): the R3 test and the boundary test fail with `expected: REGISTERED but was: WAITLISTED`, because `register` did not look at `extraPlacesOpened`. No production code was changed in this commit and the code compiled; the two guards and all earlier tests passed. |
+| Green | `004c17d`: when no main place is free and the extra places are opened, `RegistrationService.register` counts the Registered entries in extra places under the event lock (ADR-002) and gives an extra place while the count is below the extra quota (ADR-005 point 3). [CI run 50509379395](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50509379395) (success, all four jobs): 146 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None in this cycle. PR #49 adds a method with the same count (`hasFreeExtraPlace`); the duplication can be removed when both are on `main`. |
+| Note | Concurrent requests for the last extra place are not tested. Filling the free extra places from the waiting list at the opening and C1-C6 follow in later cycles, so SR-17 is not complete with this cycle. |
