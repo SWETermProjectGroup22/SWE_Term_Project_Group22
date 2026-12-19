@@ -100,17 +100,32 @@ public class RegistrationService {
         checkCancelAuthority(registration, event, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
         checkCancellationTimeLimit(registration, event);
-        boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
+        RegistrationStatus previous = registration.getStatus();
+        boolean freesAPlace = previous == RegistrationStatus.REGISTERED;
         registration.cancel();
+        Instant now = Instant.now(clock);
+        // SR-13 (EVR-38): the caller is the actor of the cancellation; the cause is empty.
+        recordChange(registration, previous, now, actor.id(), null);
         // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
         // A cancelled Waitlisted entry frees no place: nobody is promoted.
         if (freesAPlace) {
             // ADR-005 point 4: read the place only after the state check; the promoted entry takes
             // the place the cancelled entry freed (always MAIN until extra places exist, EVR-30).
             PlaceType freedPlace = registration.getPlace();
-            registrations.findEarliestWaitlisted(eventId).ifPresent(next -> next.promote(freedPlace));
+            registrations.findEarliestWaitlisted(eventId).ifPresent(next -> {
+                RegistrationStatus waiting = next.getStatus();
+                next.promote(freedPlace);
+                // SR-13, A22: the system promotes; the cause names the cancellation and its actor.
+                recordChange(next, waiting, now, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
+            });
         }
         return registration;
+    }
+
+    /** SR-13 (EVR-38): one record for a change of an existing entry, in the same transaction. */
+    private void recordChange(Registration entry, RegistrationStatus previous, Instant changedAt,
+                              String actorId, String cause) {
+        stateChanges.save(new StateChange(entry.getId(), previous, entry.getStatus(), changedAt, actorId, cause));
     }
 
     /**
