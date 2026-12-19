@@ -35,10 +35,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * EVR-23, EVR-63 / SR-9: a cancellation request received after its limit is rejected with
  * CANCELLATION_CLOSED (HTTP 409); the entry does not change and nobody is promoted. The limit is:
  * - Student, Registered entry: 3 hours before the event start (client meeting #2, 13 Dec, CL-1);
- * - Organizer, any entry: the event start (CR-3, client answer to A20, 17 Dec);
+ * - Organizer, any entry, also the organizer's own entry (A19): the event start (CR-3, client
+ *   answer to A20, 17 Dec; own entry: Requirements Lead, 19 Dec);
  * - Waitlisted entry: the event start (CR-3, client answer to A23, 17 Dec).
  * A request at exactly the limit is accepted, one second later it is rejected.
- * Interim assumptions until the client answers: A25 (an Organizer cannot cancel after the start) and
+ * Confirmed by the client on 18 Dec: A25 (an Organizer cannot cancel after the start) and
  * A26 (a Student can cancel a Waitlisted entry in the last 3 hours).
  * Order of checks (SR-9 owner, 14 Dec): SR-7, SR-11, SR-9.
  *
@@ -154,7 +155,27 @@ class CancellationTimeLimitIT {
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.CANCELLED);
     }
 
-    /** Interim (A25): if the client allows this, the test changes. */
+    /**
+     * A19: an organizer takes part in another organizer's event and cancels their own entry. The role
+     * decides, not the ownership: the 3-hour limit for students does not apply (Requirements Lead, 19 Dec).
+     */
+    @Test
+    void organizerCancellingTheirOwnEntryInTheLastThreeHoursIsAcceptedAndPromotesTheWaitlistedEntry() {
+        Event event = eventService.createEvent("Book club", 1, 0,
+                Instant.parse("2026-12-20T18:00:00Z"), START, Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
+        Registration ownEntry = registrationService.register(event.getId(), "ORG-02");
+        Registration next = registrationService.register(event.getId(), "S-0004");
+        clock.setTo(LIMIT.plusSeconds(1));
+
+        assertThatCode(() -> registrationService.cancel(ownEntry.getId(),
+                new Actor("ORG-02", Actor.Role.ORGANIZER)))
+                .doesNotThrowAnyException();
+
+        assertThat(statusOf(ownEntry)).isEqualTo(RegistrationStatus.CANCELLED);
+        assertThat(statusOf(next)).isEqualTo(RegistrationStatus.REGISTERED);
+    }
+
+    /** A25, confirmed by the client on 18 Dec. */
     @Test
     void organizerCancellationOfARegisteredEntryAfterTheStartIsRejected() {
         clock.setTo(START.plusSeconds(1));
@@ -169,7 +190,7 @@ class CancellationTimeLimitIT {
 
     // --- EVR-63 AC3, AC3b, AC4 (CR-3, A23): for a Waitlisted entry the limit is the event start ---
 
-    /** AC4, interim (A26): the 3-hour limit does not apply to a Waitlisted entry. */
+    /** AC4 (A26, confirmed by the client on 18 Dec): the 3-hour limit does not apply to a Waitlisted entry. */
     @Test
     void cancellingAWaitlistedEntryAfterTheLimitIsAccepted() {
         clock.setTo(LIMIT.plusSeconds(1));
@@ -202,7 +223,7 @@ class CancellationTimeLimitIT {
         assertThat(statusOf(waitlisted)).isEqualTo(RegistrationStatus.WAITLISTED);
     }
 
-    /** AC3b, interim (A25): if the client allows this, the test changes. */
+    /** AC3b (A25, confirmed by the client on 18 Dec). */
     @Test
     void organizerCancellationOfAWaitlistedEntryAfterTheStartIsRejected() {
         clock.setTo(START.plusSeconds(1));
