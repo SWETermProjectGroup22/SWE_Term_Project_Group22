@@ -23,6 +23,24 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # EVR-65: setup-java caches only ~/.m2/repository; the wrapper's Maven distribution
+      # (~/.m2/wrapper) was downloaded on every run
+      - name: Cache the Maven distribution of the wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      # EVR-65: a short network error at Maven Central failed CI three times (15-18 Dec); retry the download
+      - name: Download Maven (3 attempts)
+        run: |
+          for i in 1 2 3; do
+            ./mvnw -B -q --version && exit 0
+            echo "Maven download attempt $i failed"
+            sleep 15
+          done
+          exit 1
+
       - name: Build, unit tests and integration tests
         run: ./mvnw -B verify
 

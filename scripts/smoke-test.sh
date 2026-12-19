@@ -62,7 +62,7 @@ else
     "$(call POST /api/events "ORG-01:$DEFAULT_PASSWORD" '{}')"
 fi
 
-event_json="{\"title\": \"Smoke test event\", \"capacity\": 2, \"registrationDeadline\": \"$deadline\",
+event_json="{\"title\": \"Smoke test event\", \"capacity\": 2, \"extraCapacity\": 0, \"registrationDeadline\": \"$deadline\",
   \"startTime\": \"$start\", \"endTime\": \"$end\", \"organizerId\": \"ORG-01\"}"
 check "organizer creates an event" 201 "$(call POST /api/events "$organizer" "$event_json")"
 event_id="$(sed -n 's/.*"id":"\([^"]*\)".*/\1/p' "$body_file")"

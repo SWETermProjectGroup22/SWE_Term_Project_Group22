@@ -20,6 +20,11 @@ final class TestLogin {
         return httpBasic("ORG-01", DEMO_PASSWORD);
     }
 
+    /** Logs in as another demo organizer, e.g. ORG-02 (organizer of no test event; CL-4). */
+    static RequestPostProcessor asOrganizer(String organizerId) {
+        return httpBasic(organizerId, DEMO_PASSWORD);
+    }
+
     /** Logs in as a demo student, e.g. S-0001. */
     static RequestPostProcessor asStudent(String studentId) {
         return httpBasic(studentId, DEMO_PASSWORD);

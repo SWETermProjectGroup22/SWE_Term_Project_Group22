@@ -39,15 +39,25 @@ public class Registration {
     @Column(name = "role_holder", nullable = false)
     private boolean roleHolder;
 
+    /**
+     * ADR-005: MAIN or EXTRA for an entry that holds a place (Registered, Attended, NoShow; a
+     * cancelled entry keeps the place it freed); null for a Waitlisted entry.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "place")
+    private PlaceType place;
+
     protected Registration() {
         // for JPA
     }
 
-    public Registration(UUID eventId, String studentId, RegistrationStatus status, Instant requestedAt) {
+    public Registration(UUID eventId, String studentId, RegistrationStatus status, PlaceType place,
+                        Instant requestedAt) {
         this.id = UUID.randomUUID();
         this.eventId = eventId;
         this.studentId = studentId;
         this.status = status;
+        this.place = place;
         this.requestedAt = requestedAt;
     }
 
@@ -62,6 +72,15 @@ public class Registration {
     }
 
     /**
+     * SR-10: records the attendance result (ATTENDED or NO_SHOW). SR-11: only a Registered entry can
+     * change to these states; the time window and the role are checked by the service and the role table.
+     */
+    public void markAttendance(RegistrationStatus result) {
+        checkCanChangeTo(result);
+        this.status = result;
+    }
+
+    /**
      * SR-11: rejects a change that the state model does not allow, without changing the entry.
      * Public so that a service can check the state before its own rules (e.g. SR-9 after SR-11).
      */
@@ -70,6 +89,17 @@ public class Registration {
             throw new DomainException("INVALID_STATE_TRANSITION",
                     "Entry " + id + " cannot change from " + status + " to " + next);
         }
+    }
+
+    /**
+     * SR-8: a Waitlisted entry takes the place freed by a cancelled Registered entry.
+     * SR-11: only a Waitlisted entry can be promoted.
+     * ADR-005 point 4: the promoted entry gets the type of the freed place.
+     */
+    public void promote(PlaceType freedPlace) {
+        checkCanChangeTo(RegistrationStatus.REGISTERED);
+        this.status = RegistrationStatus.REGISTERED;
+        this.place = freedPlace;
     }
 
     public UUID getId() { return id; }
@@ -86,4 +116,6 @@ public class Registration {
     public void markAsRoleHolder() {
         this.roleHolder = true;
     }
+
+    public PlaceType getPlace() { return place; }
 }

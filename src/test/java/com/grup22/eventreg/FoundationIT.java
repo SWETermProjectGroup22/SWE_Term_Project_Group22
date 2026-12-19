@@ -31,7 +31,7 @@ class FoundationIT {
 
     @Test
     void storesAnEventAndReadsItBack() {
-        Event created = eventService.createEvent("Acoustic night", 50,
+        Event created = eventService.createEvent("Acoustic night", 50, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
 
@@ -44,7 +44,7 @@ class FoundationIT {
 
     @Test
     void registersAndCancelsWithTheTimeFromTheClock() {
-        Event event = eventService.createEvent("Workshop", 10,
+        Event event = eventService.createEvent("Workshop", 10, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
 

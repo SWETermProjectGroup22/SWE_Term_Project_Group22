@@ -3,6 +3,7 @@ package com.grup22.eventreg.service;
 import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.EventRepository;
+import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
@@ -54,22 +55,45 @@ public class RegistrationService {
             throw new DomainException("DUPLICATE_REGISTRATION",
                     "Student already has an entry for event " + eventId);
         }
-        long registered = registrations.countByEventIdAndStatus(eventId, RegistrationStatus.REGISTERED);
-        // SR-4: never more Registered entries than capacity. SR-6: a request for a full event is waitlisted.
-        RegistrationStatus status = registered >= event.getCapacity()
-                ? RegistrationStatus.WAITLISTED
-                : RegistrationStatus.REGISTERED;
-        return registrations.save(new Registration(eventId, studentId, status, now));
+        // SR-4 (ADR-005 point 3): never more Registered entries in main places than the capacity.
+        long inMainPlaces = registrations.countByEventIdAndStatusAndPlace(
+                eventId, RegistrationStatus.REGISTERED, PlaceType.MAIN);
+        if (inMainPlaces < event.getCapacity()) {
+            // Decision table R1: a free main place is taken as a main place.
+            return registrations.save(new Registration(eventId, studentId,
+                    RegistrationStatus.REGISTERED, PlaceType.MAIN, now));
+        }
+        // SR-6: a request for a full event is waitlisted. CR-1 R4/R5: an unmarked student does not take
+        // an extra place while the extra places are not opened (opening them is SR-17, EVR-30).
+        return registrations.save(new Registration(eventId, studentId,
+                RegistrationStatus.WAITLISTED, null, now));
     }
 
+    /**
+     * SR-7, SR-11, SR-9, then SR-8 in one transaction. ADR-002 decision point 1: read only the event id,
+     * lock the event, then load the entry and check it, so two cancellations of entries of the same
+     * event are handled one after another and cannot promote more entries than places were freed.
+     */
     public Registration cancel(UUID registrationId, Actor actor) {
+        UUID eventId = registrations.findEventIdById(registrationId)
+                .orElseThrow(() -> registrationNotFound(registrationId));
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = findRegistration(registrationId);
-        Event event = eventService.getEvent(registration.getEventId());
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, event, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
         checkCancellationTimeLimit(registration, event);
+        boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
         registration.cancel();
+        // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
+        // A cancelled Waitlisted entry frees no place: nobody is promoted.
+        if (freesAPlace) {
+            // ADR-005 point 4: read the place only after the state check; the promoted entry takes
+            // the place the cancelled entry freed (always MAIN until extra places exist, EVR-30).
+            PlaceType freedPlace = registration.getPlace();
+            registrations.findEarliestWaitlisted(eventId).ifPresent(next -> next.promote(freedPlace));
+        }
         return registration;
     }
 
@@ -92,7 +116,11 @@ public class RegistrationService {
     /** An unknown registration id is answered with NOT_FOUND (SR-14). */
     private Registration findRegistration(UUID registrationId) {
         return registrations.findById(registrationId)
-                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+                .orElseThrow(() -> registrationNotFound(registrationId));
+    }
+
+    private static DomainException registrationNotFound(UUID registrationId) {
+        return new DomainException("NOT_FOUND", "Registration not found: " + registrationId);
     }
 
     /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
@@ -124,6 +152,34 @@ public class RegistrationService {
                     "Cancellation is closed for event " + event.getId()
                             + ": requests are accepted until 3 hours before the start");
         }
+    }
+
+    /**
+     * SR-10 (EVR-51): an Organizer marks a Registered entry Attended or NoShow, only between the start
+     * and the end of the event (both instants included, US-13 AC1). Any Organizer may mark (CL-4); the
+     * role is checked by the role table (SR-15). Order of checks: result value, SR-11 (state), SR-10 (time).
+     * ADR-002 decision point 1: only the event id is read before the event lock, so the entry is loaded
+     * after the lock and two markings of the same entry cannot both see it as Registered.
+     */
+    public Registration markAttendance(UUID registrationId, RegistrationStatus result) {
+        if (result != RegistrationStatus.ATTENDED && result != RegistrationStatus.NO_SHOW) {
+            throw new DomainException("VALIDATION_ERROR",
+                    "Attendance result must be ATTENDED or NO_SHOW, not " + result);
+        }
+        UUID eventId = registrations.findEventIdById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
+        Registration registration = registrations.findById(registrationId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Registration not found: " + registrationId));
+        registration.checkCanChangeTo(result);
+        Instant now = Instant.now(clock);
+        if (now.isBefore(event.getStartTime()) || now.isAfter(event.getEndTime())) {
+            throw new DomainException("ATTENDANCE_CLOSED",
+                    "Attendance for event " + eventId + " can only be marked between its start and its end");
+        }
+        registration.markAttendance(result);
+        return registration;
     }
 
     /**

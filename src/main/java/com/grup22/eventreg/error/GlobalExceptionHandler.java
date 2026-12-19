@@ -1,5 +1,7 @@
 package com.grup22.eventreg.error;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -25,7 +27,7 @@ public class GlobalExceptionHandler {
 
     /** Domain codes for requests that are valid in form but conflict with the stored state. */
     private static final Set<String> CONFLICT_CODES = Set.of("DUPLICATE_REGISTRATION", "EVENT_FULL", "REGISTRATION_CLOSED",
-            "INVALID_STATE_TRANSITION", "CANCELLATION_CLOSED");
+            "INVALID_STATE_TRANSITION", "CANCELLATION_CLOSED", "ATTENDANCE_CLOSED");
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ErrorResponse> handle(DomainException e) {
@@ -40,6 +42,32 @@ public class GlobalExceptionHandler {
             status = HttpStatus.BAD_REQUEST;
         }
         return error(status, e.getCode(), e.getMessage());
+    }
+
+    /** Unique constraint of V3 on (event_id, student_id): one entry per student and event (SR-3, A5). */
+    static final String EVENT_STUDENT_CONSTRAINT = "uq_registration_event_student";
+
+    /**
+     * EVR-26 Part B (ADR-002 Decision point 2): if the unique constraint is violated anyway, the caller
+     * gets the same answer as for the service check (SR-3). Other integrity violations are not duplicates
+     * and are rethrown.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handle(DataIntegrityViolationException e) {
+        if (violatedConstraint(e).equalsIgnoreCase(EVENT_STUDENT_CONSTRAINT)) {
+            return error(HttpStatus.CONFLICT, "DUPLICATE_REGISTRATION",
+                    "Student already has an entry for this event");
+        }
+        throw e;
+    }
+
+    private static String violatedConstraint(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                return violation.getConstraintName();
+            }
+        }
+        return "";
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -54,11 +54,16 @@ public class SecurityConfig {
                 // Role table of EVR-35 (SR-15). Anything not listed is denied.
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
+                        // EVR-60: Swagger UI and the OpenAPI description only describe the API; calling
+                        // the API from Swagger UI still needs a login and the rows below.
+                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/events").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}").hasAnyRole(ORGANIZER, STUDENT)
+                        .requestMatchers(HttpMethod.GET, "/api/events/{eventId}/summary").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.POST, "/api/events/{eventId}/registrations").hasAnyRole(ORGANIZER, STUDENT)
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}/registrations").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.POST, "/api/registrations/{registrationId}/cancel").hasAnyRole(ORGANIZER, STUDENT)
+                        .requestMatchers(HttpMethod.POST, "/api/registrations/{registrationId}/attendance").hasRole(ORGANIZER)
                         .anyRequest().denyAll())
                 .httpBasic(basic -> basic.authenticationEntryPoint(unauthenticated))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(unauthenticated).accessDeniedHandler(forbidden));

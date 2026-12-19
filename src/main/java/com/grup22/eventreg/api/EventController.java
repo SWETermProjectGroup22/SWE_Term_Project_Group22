@@ -2,6 +2,8 @@ package com.grup22.eventreg.api;
 
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.service.EventService;
+import com.grup22.eventreg.service.EventSummary;
+import com.grup22.eventreg.service.EventSummaryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,30 +25,38 @@ import java.util.UUID;
 public class EventController {
 
     private final EventService eventService;
+    private final EventSummaryService eventSummaryService;
 
-    public EventController(EventService eventService) {
+    public EventController(EventService eventService, EventSummaryService eventSummaryService) {
         this.eventService = eventService;
+        this.eventSummaryService = eventSummaryService;
     }
 
-    /** Required fields match the NOT NULL columns of the event table (SR-14: rejected before any change). */
+    /**
+     * Required fields match the NOT NULL columns of the event table (SR-14: rejected before any change).
+     * extraCapacity is required and has no default (EVR-27 AC4, client 13 Dec): a missing value is a
+     * VALIDATION_ERROR, a negative one EXTRA_CAPACITY_INVALID (checked in EventService).
+     */
     public record CreateEventRequest(@NotBlank String title, @NotNull Integer capacity,
+                                     @NotNull Integer extraCapacity,
                                      @NotNull Instant registrationDeadline, @NotNull Instant startTime,
                                      @NotNull Instant endTime, @NotBlank String organizerId) {
     }
 
-    public record EventResponse(UUID id, String title, int capacity, Instant registrationDeadline,
-                                Instant startTime, Instant endTime, String organizerId) {
+    public record EventResponse(UUID id, String title, int capacity, int extraCapacity,
+                                Instant registrationDeadline, Instant startTime, Instant endTime,
+                                String organizerId) {
 
         static EventResponse from(Event event) {
             return new EventResponse(event.getId(), event.getTitle(), event.getCapacity(),
-                    event.getRegistrationDeadline(), event.getStartTime(), event.getEndTime(),
-                    event.getOrganizerId());
+                    event.getExtraCapacity(), event.getRegistrationDeadline(), event.getStartTime(),
+                    event.getEndTime(), event.getOrganizerId());
         }
     }
 
     @PostMapping
     public ResponseEntity<EventResponse> create(@Valid @RequestBody CreateEventRequest request) {
-        Event event = eventService.createEvent(request.title(), request.capacity(),
+        Event event = eventService.createEvent(request.title(), request.capacity(), request.extraCapacity(),
                 request.registrationDeadline(), request.startTime(), request.endTime(),
                 request.organizerId());
         return ResponseEntity.created(URI.create("/api/events/" + event.getId()))
@@ -56,5 +66,11 @@ public class EventController {
     @GetMapping("/{eventId}")
     public EventResponse get(@PathVariable UUID eventId) {
         return EventResponse.from(eventService.getEvent(eventId));
+    }
+
+    /** SR-12 (EVR-50): Organizer only, see the role table in SecurityConfig. */
+    @GetMapping("/{eventId}/summary")
+    public EventSummary summary(@PathVariable UUID eventId) {
+        return eventSummaryService.summarize(eventId);
     }
 }

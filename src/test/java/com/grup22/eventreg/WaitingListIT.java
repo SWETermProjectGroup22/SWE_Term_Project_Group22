@@ -45,7 +45,7 @@ class WaitingListIT {
     @BeforeEach
     void createFullEventWithCapacityTwo() {
         clock.setTo(TEST_START);
-        Event event = eventService.createEvent("Acoustic workshop", 2,
+        Event event = eventService.createEvent("Acoustic workshop", 2, 0,
                 Instant.parse("2026-12-20T18:00:00Z"), Instant.parse("2026-12-21T18:00:00Z"),
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01");
         eventId = event.getId();
