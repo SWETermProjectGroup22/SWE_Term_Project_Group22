@@ -35,6 +35,10 @@ public class Registration {
     @Column(name = "requested_at", nullable = false)
     private Instant requestedAt;
 
+    /** SR-16 (CR-1): set by an Organizer; false for every new entry. */
+    @Column(name = "role_holder", nullable = false)
+    private boolean roleHolder;
+
     /**
      * ADR-005: MAIN or EXTRA for an entry that holds a place (Registered, Attended, NoShow; a
      * cancelled entry keeps the place it freed); null for a Waitlisted entry.
@@ -68,6 +72,15 @@ public class Registration {
     }
 
     /**
+     * SR-10: records the attendance result (ATTENDED or NO_SHOW). SR-11: only a Registered entry can
+     * change to these states; the time window and the role are checked by the service and the role table.
+     */
+    public void markAttendance(RegistrationStatus result) {
+        checkCanChangeTo(result);
+        this.status = result;
+    }
+
+    /**
      * SR-11: rejects a change that the state model does not allow, without changing the entry.
      * Public so that a service can check the state before its own rules (e.g. SR-9 after SR-11).
      */
@@ -78,10 +91,31 @@ public class Registration {
         }
     }
 
+    /**
+     * SR-8: a Waitlisted entry takes the place freed by a cancelled Registered entry.
+     * SR-11: only a Waitlisted entry can be promoted.
+     * ADR-005 point 4: the promoted entry gets the type of the freed place.
+     */
+    public void promote(PlaceType freedPlace) {
+        checkCanChangeTo(RegistrationStatus.REGISTERED);
+        this.status = RegistrationStatus.REGISTERED;
+        this.place = freedPlace;
+    }
+
     public UUID getId() { return id; }
     public UUID getEventId() { return eventId; }
     public String getStudentId() { return studentId; }
     public RegistrationStatus getStatus() { return status; }
     public Instant getRequestedAt() { return requestedAt; }
+    public boolean isRoleHolder() { return roleHolder; }
+
+    /**
+     * SR-16: marks the entry as a role-holder. The status does not change: a Registered entry keeps
+     * its place (AC3). Taking a free extra place (AC1) is added with the extra quota (EVR-27).
+     */
+    public void markAsRoleHolder() {
+        this.roleHolder = true;
+    }
+
     public PlaceType getPlace() { return place; }
 }
