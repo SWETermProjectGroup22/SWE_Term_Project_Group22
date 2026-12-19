@@ -188,6 +188,16 @@ public class RegistrationService {
     }
 
     /**
+     * SR-10 with SR-13 (EVR-38, cycle 3): the marking of {@link #markAttendance(UUID, RegistrationStatus)}
+     * with the Organizer who marks as the actor of the state-change record. Skeleton: nothing recorded yet.
+     * The attendance endpoint switches to this method when it takes the actor from the login (EVR-36);
+     * the two-argument method is then removed.
+     */
+    public Registration markAttendance(UUID registrationId, RegistrationStatus result, Actor actor) {
+        return markAttendance(registrationId, result);
+    }
+
+    /**
      * SR-10 (EVR-51): an Organizer marks a Registered entry Attended or NoShow, only between the start
      * and the end of the event (both instants included, US-13 AC1). Any Organizer may mark (CL-4); the
      * role is checked by the role table (SR-15). Order of checks: result value, SR-11 (state), SR-10 (time).
