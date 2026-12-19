@@ -26,6 +26,10 @@ public class Event {
     @Column(name = "extra_capacity", nullable = false)
     private int extraCapacity;
 
+    /** SR-17 / EVR-30: false until an Organizer opens the unused extra places; opening is one-way (H5). */
+    @Column(name = "extra_places_opened", nullable = false)
+    private boolean extraPlacesOpened;
+
     @Column(name = "registration_deadline", nullable = false)
     private Instant registrationDeadline;
 
@@ -62,4 +66,5 @@ public class Event {
     public Instant getEndTime() { return endTime; }
     public String getOrganizerId() { return organizerId; }
     public int getExtraCapacity() { return extraCapacity; }
+    public boolean isExtraPlacesOpened() { return extraPlacesOpened; }
 }
