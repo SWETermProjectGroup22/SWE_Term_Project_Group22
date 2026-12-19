@@ -80,8 +80,7 @@ public class RegistrationService {
      * this point, so they record nothing.
      */
     private Registration recordNewEntry(Registration entry, String actorId) {
-        stateChanges.save(new StateChange(entry.getId(), null, entry.getStatus(),
-                entry.getRequestedAt(), actorId, null));
+        recordChange(entry, null, entry.getRequestedAt(), actorId, null);
         return entry;
     }
 
@@ -122,7 +121,10 @@ public class RegistrationService {
         return registration;
     }
 
-    /** SR-13 (EVR-38): one record for a change of an existing entry, in the same transaction. */
+    /**
+     * SR-13 (EVR-38): one record per change of an entry's state, saved in the same transaction as the
+     * change; previous is null for a new entry. The new state is read from the entry after the change.
+     */
     private void recordChange(Registration entry, RegistrationStatus previous, Instant changedAt,
                               String actorId, String cause) {
         stateChanges.save(new StateChange(entry.getId(), previous, entry.getStatus(), changedAt, actorId, cause));
