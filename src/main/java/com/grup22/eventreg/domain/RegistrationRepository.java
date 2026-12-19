@@ -66,15 +66,15 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
     Optional<UUID> findEventIdById(@Param("registrationId") UUID registrationId);
 
     /**
-     * SR-8: the earliest Waitlisted entry of the event, in waiting-list order
-     * (requested_at, then request_seq; the same order as SR-6).
+     * SR-8: the first Waitlisted entry of the event, in waiting-list order: role-holders first (CR-1, EVR-29),
+     * then requested_at, then request_seq (the same order as SR-6).
      */
     @Query(value = """
             SELECT *
             FROM registration
             WHERE event_id = :eventId
               AND status = 'WAITLISTED'
-            ORDER BY requested_at, request_seq
+            ORDER BY role_holder DESC, requested_at, request_seq
             LIMIT 1
             """, nativeQuery = true)
     Optional<Registration> findEarliestWaitlisted(@Param("eventId") UUID eventId);
