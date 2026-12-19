@@ -35,6 +35,10 @@ public class Registration {
     @Column(name = "requested_at", nullable = false)
     private Instant requestedAt;
 
+    /** SR-16 (CR-1): set by an Organizer; false for every new entry. */
+    @Column(name = "role_holder", nullable = false)
+    private boolean roleHolder;
+
     /**
      * ADR-005: MAIN or EXTRA for an entry that holds a place (Registered, Attended, NoShow; a
      * cancelled entry keeps the place it freed); null for a Waitlisted entry.
@@ -103,5 +107,15 @@ public class Registration {
     public String getStudentId() { return studentId; }
     public RegistrationStatus getStatus() { return status; }
     public Instant getRequestedAt() { return requestedAt; }
+    public boolean isRoleHolder() { return roleHolder; }
+
+    /**
+     * SR-16: marks the entry as a role-holder. The status does not change: a Registered entry keeps
+     * its place (AC3). Taking a free extra place (AC1) is added with the extra quota (EVR-27).
+     */
+    public void markAsRoleHolder() {
+        this.roleHolder = true;
+    }
+
     public PlaceType getPlace() { return place; }
 }

@@ -147,8 +147,15 @@ the rule that matters most if a code path forgets the lock.
 - Closed 13 Dec: team approval (Option A, see Status). A5 was kept after the client's answer and
   A8 was confirmed by the client (client meeting #2, 13 Dec); Decision points 2 and 4 stay as
   written.
-- NFR-2 workload and environment: proposed by Gökçe on PR #11 (13 Dec), with case (b) at 100
-  concurrent clients and an added case (c) for cancellations with promotion as answered on PR #11;
-  final when the NFR-2 owner (Gökçe) confirms.
+- Closed 18 Dec: NFR-2 workload, agreed with the NFR-2 owner (Gökçe) in the comments of EVR-45. It
+  replaces the answer given on PR #11 (13 Dec), which set case (b) at 100 concurrent clients.
+  - Official, counted against the threshold: cases (a) and (b) of SRS section 9, with (b) at 50
+    concurrent clients on one event; 3 runs each.
+  - For information only: (b) once with 100 clients, and case (c), concurrent cancellations with
+    promotion on one full event, after EVR-49 is on `main` (`cancel` takes the event lock from then
+    on).
+  - Every request also pays for the password check (HTTP Basic with BCrypt, SR-15), so a missed
+    threshold is not automatically caused by the lock. A control run with 50 clients spread over 10
+    events was requested on EVR-45 to separate the two before this ADR is revisited.
 - Whether `request_seq` or a stored `position` is preferred for SR-6; to be agreed with the SR-6
   owner (EVR-22) so that SR-6 tests do not have to be rewritten.
