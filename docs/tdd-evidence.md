@@ -298,6 +298,17 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Replaced tests | None: the tests of `PromotionIT` (EVR-49) have no marked entries, and between unmarked entries the order is unchanged; all nine pass without a change. |
 | Note | Only main places are freed until EVR-28 cycle 2 and EVR-30 fill extra places. The rules for a freed extra place (C3 to C5) are part of EVR-30. |
 
+## EVR-29 · SR-6 changed by CR-1: the registration list shows role-holders first (cycle 3, after the review of PR #38)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-29, `RoleHolderWaitingOrderIT` (`theRegistrationListShowsAMarkedLaterEntryBeforeAnUnmarkedEarlierEntry`, `theRegistrationListKeepsRequestTimeOrderBetweenTwoMarkedEntries`). Source: EVR-29 AC1 ("listed marked first") and AC2. The review of PR #38 (point 1) found that the position was right but `GET /api/events/{eventId}/registrations` still listed the entries in request-time order |
+| Author(s) | Egehan |
+| Red | `649422b`, tag `tdd/EVR-29-red-list`, [CI run 50687866483](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50687866483) (failure). `Tests run: 148, Failures: 2, Errors: 0` (integration tests), both `containsExactly` with the two entries swapped: the Waitlisted entries came in request-time order, because `listForEvent` used `findByEventIdOrderByRequestedAtAsc`. All other tests passed, so it was not a compile or environment error. |
+| Green | `8db0569`, `listForEvent` uses `findByEventIdInListOrder`: entries that are not Waitlisted in request-time order, then the Waitlisted entries by `role_holder DESC, requested_at, request_seq` (the order of SR-6 and SR-8). Local full suite with Docker before the commit: 148 integration tests and 3 unit tests, 0 failures. [CI run 50688049098](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50688049098) (`build-and-test` success). |
+| Refactor | None: one query with the `ORDER BY` of the existing waiting-list queries. |
+| Replaced tests | None: no test checked the order of the list; the tests that read it filter by status or student, and all pass without a change. |
+
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
 | Field | Content |
