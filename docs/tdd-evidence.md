@@ -331,6 +331,26 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | `f6af79a`: the two-argument `markAttendance` is removed; the remaining method checks, marks and records. `AttendanceIT` (Gökçe, EVR-51) passes an Organizer to the service in 10 calls; no assertion changed. Full suite green locally (151 integration tests). |
 | Note | EVR-36 uses the same `CurrentActor` for cancel and register (Gökçe updates the scope of EVR-36). |
 
+## EVR-38 · SR-13: an accepted id of up to 64 characters is stored whole as the actor (review fix, cycle 5)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT.registrationWithASixtyFourCharacterIdRecordsTheWholeIdAsActor`. Source: SR-13; review of PR #46 by Melisa (20 Dec, point 1): `actor_id` was VARCHAR(50) while `student_id` and `organizer_id` are VARCHAR(64) in V1 |
+| Author(s) | Ege |
+| Red | `fbd2367`, tag `tdd/EVR-38-red-actor-length`, [CI run 50665013345](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50665013345) (failure: `build-and-test` failed with `Tests run: 158, Failures: 0, Errors: 1`; `image` and `deploy-test` skipped). A registration with a 64-character id is accepted, but the insert of its record fails: `value too long for type character varying(50)`. Through the API the caller would get a 500. |
+| Green | `80c9c0d`: `actor_id` is VARCHAR(64) in V7 (V7 is not on main yet, so the file is changed, not a new migration). StateChangeLogIT green locally (13 tests). |
+| Refactor | None. |
+
+## EVR-38 · SR-13: cancelling a Waitlisted entry adds one record and no promotion record (guard, no Red)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT.cancellingAWaitlistedEntryAddsOneRecordAndNoPromotionRecord`. Source: SR-13, SR-8; review of PR #46 by Melisa (20 Dec, point 2) |
+| Author(s) | Ege |
+| Red | None: cycle 2 already records WAITLISTED to CANCELLED with the caller as actor and promotes only when a Registered entry is cancelled, so the test passed when written. This is a guard, not a TDD cycle. To check that it can fail, `freesAPlace` was set to `true` locally and not committed: the test failed (with an error, because the promotion of another waiting entry ran). |
+| Green | No production change. StateChangeLogIT green locally (14 tests). |
+| Refactor | None. |
+
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
 | Field | Content |

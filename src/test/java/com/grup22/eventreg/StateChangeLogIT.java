@@ -152,6 +152,30 @@ class StateChangeLogIT {
                 });
     }
 
+    /** Cancelling a Waitlisted entry frees no place: one record for that entry, no promotion of another one. */
+    @Test
+    void cancellingAWaitlistedEntryAddsOneRecordAndNoPromotionRecord() {
+        registrationService.register(eventId, "S-0001");
+        Registration waiting = registrationService.register(eventId, "S-0002");
+        Registration otherWaiting = registrationService.register(eventId, "S-0003");
+        long before = storedRecords();
+        Instant later = NOW.plusSeconds(60);
+        clock.setTo(later);
+
+        registrationService.cancel(waiting.getId(), new Actor("S-0002", Actor.Role.STUDENT));
+
+        assertThat(storedRecords()).isEqualTo(before + 1);
+        assertThat(recordsOf(waiting)).filteredOn(record -> record.getPreviousStatus() != null)
+                .singleElement().satisfies(record -> {
+                    assertThat(record.getPreviousStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
+                    assertThat(record.getNewStatus()).isEqualTo(RegistrationStatus.CANCELLED);
+                    assertThat(record.getChangedAt()).isEqualTo(later);
+                    assertThat(record.getActorId()).isEqualTo("S-0002");
+                    assertThat(record.getCause()).isNull();
+                });
+        assertThat(recordsOf(otherWaiting)).filteredOn(record -> record.getPreviousStatus() != null).isEmpty();
+    }
+
     @Test
     void promotionAddsARecordWithActorSystemAndTheCancellationAsCause() {
         Registration first = registrationService.register(eventId, "S-0001");
