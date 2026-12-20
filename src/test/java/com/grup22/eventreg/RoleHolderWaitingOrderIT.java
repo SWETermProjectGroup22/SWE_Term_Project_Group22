@@ -16,12 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * EVR-29 / SR-6 changed by CR-1 (cycle 3 of 4): on the waiting list, entries marked as
+ * EVR-29 / SR-6 changed by CR-1 (CR-1 part 3 of 4): on the waiting list, entries marked as
  * role-holders come first; each group keeps request-time order.
  * Original criterion (EVR-22): Waitlisted entries in request-time order.
  * Approved change: role-holders first, each group in request-time order (client meeting #2,
@@ -30,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * AC2: two marked entries keep request-time order between them.
  * Cycle 2: a promotion after a cancellation (SR-8) takes the same order, so the next promoted entry is
  * always the one listed first (decision table rules C1 and C2 for a freed main place).
+ * Cycle 3 (review of PR #38): the event's registration list shows the Waitlisted entries in the same
+ * order, so "listed first" holds for the list as well as for the position.
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -136,5 +139,44 @@ class RoleHolderWaitingOrderIT {
         assertThat(unmarked.getStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
         assertThat(registrationService.waitingListPosition(markedSecond.getId())).isEqualTo(1);
         assertThat(registrationService.waitingListPosition(unmarked.getId())).isEqualTo(2);
+    }
+
+    // --- Cycle 3: the registration list (GET /api/events/{eventId}/registrations) takes the same order -
+
+    /** AC1 on the list: the marked entry requested later is listed before the unmarked entry requested earlier. */
+    @Test
+    void theRegistrationListShowsAMarkedLaterEntryBeforeAnUnmarkedEarlierEntry() {
+        clock.advance(Duration.ofMinutes(1));
+        Registration unmarkedEarlier = registrationService.register(eventId, "S-0003");
+        clock.advance(Duration.ofMinutes(1));
+        Registration markedLater = registrationService.register(eventId, "S-0004");
+        registrationService.markRoleHolder(markedLater.getId(), ORGANIZER);
+
+        assertThat(waitlistedInListOrder())
+                .containsExactly(markedLater.getId(), unmarkedEarlier.getId());
+    }
+
+    /** AC2 on the list: two marked entries keep request-time order between them, before the unmarked one. */
+    @Test
+    void theRegistrationListKeepsRequestTimeOrderBetweenTwoMarkedEntries() {
+        clock.advance(Duration.ofMinutes(1));
+        Registration unmarked = registrationService.register(eventId, "S-0003");
+        clock.advance(Duration.ofMinutes(1));
+        Registration markedFirst = registrationService.register(eventId, "S-0004");
+        clock.advance(Duration.ofMinutes(1));
+        Registration markedSecond = registrationService.register(eventId, "S-0005");
+        registrationService.markRoleHolder(markedSecond.getId(), ORGANIZER);
+        registrationService.markRoleHolder(markedFirst.getId(), ORGANIZER);
+
+        assertThat(waitlistedInListOrder())
+                .containsExactly(markedFirst.getId(), markedSecond.getId(), unmarked.getId());
+    }
+
+    /** The Waitlisted entries of the event's registration list, in the order the list returns them. */
+    private List<UUID> waitlistedInListOrder() {
+        return registrationService.listForEvent(eventId).stream()
+                .filter(r -> r.getStatus() == RegistrationStatus.WAITLISTED)
+                .map(Registration::getId)
+                .toList();
     }
 }
