@@ -106,6 +106,17 @@ class StateChangeLogIT {
         });
     }
 
+    /** V1 accepts ids up to 64 characters (student_id, organizer_id); the record must store such an id whole. */
+    @Test
+    void registrationWithASixtyFourCharacterIdRecordsTheWholeIdAsActor() {
+        String longId = "S-" + "0".repeat(62);
+
+        Registration entry = registrationService.register(eventId, longId);
+
+        assertThat(recordsOf(entry)).singleElement()
+                .satisfies(record -> assertThat(record.getActorId()).isEqualTo(longId));
+    }
+
     // --- cycle 2: cancellation and promotion ------------------------------------------------------
 
     @Test
