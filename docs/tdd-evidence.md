@@ -297,6 +297,17 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | None in this cycle. PR #49 adds a method with the same count (`hasFreeExtraPlace`); the duplication can be removed when both are on `main`. |
 | Note | Concurrent requests for the last extra place are not tested. Filling the free extra places from the waiting list at the opening and C1-C6 follow in later cycles, so SR-17 is not complete with this cycle. |
 
+## EVR-30 · SR-17: opening fills the free extra places from the waiting list (cycle 3)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `FillExtraPlacesOnOpeningIT` (`openingGivesTheFreeExtraPlacesToTheEarliestWaitingEntries`, `extraPlaceLeftAfterTheWaitingListIsEmptyGoesToALaterRequest`, `laterRequestDoesNotOvertakeTheWaitingList`, boundary `openingFillsOnlyTheExtraPlacesThatAreStillFree`; guards `openingWithoutWaitingEntriesLeavesTheExtraPlacesFree`, `waitingEntryOfAnotherEventStaysWaitlisted`). Source: SR-17, client meeting #2 (13 Dec, G6); acceptance criteria of EVR-30; order of SR-6 |
+| Author(s) | Melisa |
+| Red | `05f18f0`, tag `tdd/EVR-30-red-fill`, [CI run 50662197958](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50662197958) (failure). `Tests run: 158, Failures: 4` (integration tests): the four tests fail with `expected: REGISTERED but was: WAITLISTED`, because `openExtraPlaces` only marked the extra places as opened and promoted nobody. The code compiled; the two guards and all earlier tests passed. The run is on the merge commit `fc54f0b` (PR #47 branch with `main`), because CI does not start while the branch conflicts with `main`; the test file is the same as in `05f18f0`. |
+| Green | `651774f`: after the opening, `EventService.openExtraPlaces` promotes the earliest Waitlisted entry to an extra place while an extra place is free and somebody is waiting, in the same transaction and under the event lock (ADR-002, ADR-005 point 3). [CI run 50662719847](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50662719847) (success, all four jobs): 158 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None in this cycle: the order comes from `findEarliestWaitlisted`, which `cancel` already uses. The count of used extra places is now in `register` and here (and in PR #49); the duplication can be removed when all are on `main`. |
+| Note | A request that arrives at the same time as the opening is not tested. The state-change records of these promotions (SR-13) follow after PR #46, role-holders first after PR #38, and C3-C5 in a later cycle. |
+
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
 | Field | Content |
