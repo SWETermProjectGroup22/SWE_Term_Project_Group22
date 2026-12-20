@@ -3,6 +3,8 @@
 -- triggering operation and its actor; the cause is empty for every other change.
 -- Number: V5 is role_holder (EVR-28, PR #25) and V6 is extra_places_opened (EVR-30, PR #45), so this is V7.
 --
+-- actor_id is VARCHAR(64) like student_id and organizer_id in V1, so every accepted id fits (review of #46).
+--
 -- Rollback to v0.1.0 (NFR-5): a new table that v0.1.0 does not know; it neither reads nor writes it.
 
 CREATE TABLE state_change (
@@ -11,7 +13,7 @@ CREATE TABLE state_change (
     previous_status VARCHAR(20),
     new_status      VARCHAR(20)  NOT NULL,
     changed_at      TIMESTAMP WITH TIME ZONE NOT NULL,
-    actor_id        VARCHAR(50)  NOT NULL,
+    actor_id        VARCHAR(64)  NOT NULL,
     cause           VARCHAR(200)
 );
 
