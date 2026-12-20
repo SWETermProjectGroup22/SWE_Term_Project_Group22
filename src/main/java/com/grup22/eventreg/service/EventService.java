@@ -2,12 +2,17 @@ package com.grup22.eventreg.service;
 
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.EventRepository;
+import com.grup22.eventreg.domain.PlaceType;
+import com.grup22.eventreg.domain.Registration;
+import com.grup22.eventreg.domain.RegistrationRepository;
+import com.grup22.eventreg.domain.RegistrationStatus;
 import com.grup22.eventreg.error.DomainException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Event operations. Validation rules (SR-1, SR-2, CR-1 extra quota) are added here test-first. */
@@ -16,10 +21,12 @@ import java.util.UUID;
 public class EventService {
 
     private final EventRepository events;
+    private final RegistrationRepository registrations;
     private final Clock clock;
 
-    public EventService(EventRepository events, Clock clock) {
+    public EventService(EventRepository events, RegistrationRepository registrations, Clock clock) {
         this.events = events;
+        this.registrations = registrations;
         this.clock = clock;
     }
 
@@ -63,7 +70,8 @@ public class EventService {
     /**
      * SR-17 (EVR-30): opens the extra places of an event. An opening that cannot change anything is
      * rejected (Requirements Lead, 17 Dec). The event is read with the lock of ADR-002, so of two
-     * simultaneous openings only the first one is accepted.
+     * simultaneous openings only the first one is accepted. The waiting entries are promoted in the same
+     * transaction, so a later request cannot overtake them.
      */
     public Event openExtraPlaces(UUID eventId) {
         Event event = events.findByIdForUpdate(eventId)
@@ -76,7 +84,23 @@ public class EventService {
                     "Extra places are already opened: " + eventId);
         }
         event.openExtraPlaces();
+        fillFreeExtraPlaces(event);
         return event;
+    }
+
+    /**
+     * SR-17: the free extra places go to the waiting entries in waiting-list order (SR-6), never more than
+     * the extra quota (ADR-005 point 3). The caller holds the event lock.
+     */
+    private void fillFreeExtraPlaces(Event event) {
+        long free = event.getExtraCapacity() - registrations.countByEventIdAndStatusAndPlace(
+                event.getId(), RegistrationStatus.REGISTERED, PlaceType.EXTRA);
+        Optional<Registration> next = registrations.findEarliestWaitlisted(event.getId());
+        while (free > 0 && next.isPresent()) {
+            next.get().promote(PlaceType.EXTRA);
+            free--;
+            next = registrations.findEarliestWaitlisted(event.getId());
+        }
     }
 
     private static DomainException eventNotFound(UUID eventId) {
