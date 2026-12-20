@@ -25,7 +25,7 @@ import java.util.UUID;
 @Transactional
 public class RegistrationService {
 
-    /** SR-9: cancellations are accepted until this long before the event start (client, 13 Dec, CL-1). */
+    /** SR-9: a Student can cancel a Registered entry until this long before the event start (client, 13 Dec, CL-1). */
     static final Duration CANCELLATION_LIMIT_BEFORE_START = Duration.ofHours(3);
 
     private final EventService eventService;
@@ -93,7 +93,7 @@ public class RegistrationService {
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, event, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
-        checkCancellationTimeLimit(registration, event);
+        checkCancellationTimeLimit(registration, event, actor);
         boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
         registration.cancel();
         // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
@@ -146,21 +146,22 @@ public class RegistrationService {
     }
 
     /**
-     * SR-9: a cancellation received later than 3 hours before the event start is rejected, for the
-     * student and the organizer alike (A20). Exactly 3 hours before is still accepted (working
-     * assumption of the Requirements Lead, 13 Dec). A23 (working assumption, Requirements Lead,
-     * 15 Dec; client to confirm on 18 Dec): the limit applies only to Registered entries; a
-     * Waitlisted entry holds no place and can be cancelled at any time.
+     * SR-9: a cancellation received after its limit is rejected; a request at exactly the limit is
+     * accepted. A Student can cancel a Registered entry until 3 hours before the start (CL-1). For an
+     * Organizer (A20) and for a Waitlisted entry (A23) the limit is the event start (CR-3, client,
+     * 17 Dec). Interim until the client answers: A25 (an Organizer cannot cancel after the start) and
+     * A26 (a Student can cancel a Waitlisted entry in the last 3 hours).
      */
-    private void checkCancellationTimeLimit(Registration registration, Event event) {
-        if (registration.getStatus() != RegistrationStatus.REGISTERED) {
-            return;
-        }
-        Instant limit = event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
+    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor) {
+        boolean untilTheStart = actor.role() == Actor.Role.ORGANIZER
+                || registration.getStatus() == RegistrationStatus.WAITLISTED;
+        Instant limit = untilTheStart
+                ? event.getStartTime()
+                : event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
         if (Instant.now(clock).isAfter(limit)) {
             throw new DomainException("CANCELLATION_CLOSED",
                     "Cancellation is closed for event " + event.getId()
-                            + ": requests are accepted until 3 hours before the start");
+                            + ": cancellations were accepted until " + limit + " (UTC)");
         }
     }
 
