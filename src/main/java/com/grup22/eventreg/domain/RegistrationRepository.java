@@ -12,6 +12,21 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     List<Registration> findByEventIdOrderByRequestedAtAsc(UUID eventId);
 
+    /**
+     * The event's registration list (EVR-29, AC1 and AC2 on the list): entries that are not Waitlisted in
+     * request-time order, then the Waitlisted entries in waiting-list order, role-holders first, then
+     * requested_at, then request_seq (the same order as SR-6 and SR-8).
+     */
+    @Query(value = """
+            SELECT *
+            FROM registration
+            WHERE event_id = :eventId
+            ORDER BY (status = 'WAITLISTED'),
+                     CASE WHEN status = 'WAITLISTED' THEN role_holder END DESC,
+                     requested_at, request_seq
+            """, nativeQuery = true)
+    List<Registration> findByEventIdInListOrder(@Param("eventId") UUID eventId);
+
     /** Any entry, including CANCELLED: a cancelled student may not register again (SR-3, decision 9 Dec). */
     boolean existsByEventIdAndStudentId(UUID eventId, String studentId);
 

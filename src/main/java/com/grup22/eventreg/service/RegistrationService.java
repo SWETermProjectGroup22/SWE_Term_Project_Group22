@@ -197,6 +197,6 @@ public class RegistrationService {
     @Transactional(readOnly = true)
     public List<Registration> listForEvent(UUID eventId) {
         eventService.getEvent(eventId);
-        return registrations.findByEventIdOrderByRequestedAtAsc(eventId);
+        return registrations.findByEventIdInListOrder(eventId);
     }
 }
