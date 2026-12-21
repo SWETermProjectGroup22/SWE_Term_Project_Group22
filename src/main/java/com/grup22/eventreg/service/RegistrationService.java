@@ -100,6 +100,9 @@ public class RegistrationService {
      * event are handled one after another and cannot promote more entries than places were freed.
      */
     public Registration cancel(UUID registrationId, Actor actor) {
+        // ADR-002 Decision point 4, as for a registration: the request is "received" before it waits
+        // for the lock (SR-9; Requirements Lead on EVR-43, 20 Dec).
+        Instant receivedAt = Instant.now(clock);
         UUID eventId = registrations.findEventIdById(registrationId)
                 .orElseThrow(() -> registrationNotFound(registrationId));
         Event event = events.findByIdForUpdate(eventId)
@@ -108,13 +111,15 @@ public class RegistrationService {
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
-        checkCancellationTimeLimit(registration, event, actor);
+        checkCancellationTimeLimit(registration, event, actor, receivedAt);
         RegistrationStatus previous = registration.getStatus();
         boolean freesAPlace = previous == RegistrationStatus.REGISTERED;
         registration.cancel();
-        Instant now = Instant.now(clock);
+        // SR-13 (EVR-38), ADR-002 decision point 5: the change is recorded at the time it is made,
+        // after the lock; receivedAt (SR-9) is read before the lock, so the two can differ.
+        Instant changedAt = Instant.now(clock);
         // SR-13 (EVR-38): the caller is the actor of the cancellation; the cause is empty.
-        recordChange(registration, previous, now, actor.id(), null);
+        recordChange(registration, previous, changedAt, actor.id(), null);
         // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
         // A cancelled Waitlisted entry frees no place: nobody is promoted.
         if (freesAPlace) {
@@ -125,7 +130,7 @@ public class RegistrationService {
                 RegistrationStatus waiting = next.getStatus();
                 next.promote(freedPlace);
                 // SR-13, A22: the system promotes; the cause names the cancellation and its actor.
-                recordChange(next, waiting, now, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
+                recordChange(next, waiting, changedAt, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
             });
         }
         return registration;
@@ -202,16 +207,17 @@ public class RegistrationService {
      * SR-9: a cancellation received after its limit is rejected; a request at exactly the limit is
      * accepted. A Student can cancel a Registered entry until 3 hours before the start (CL-1). For an
      * Organizer (A20) and for a Waitlisted entry (A23) the limit is the event start (CR-3, client,
-     * 17 Dec). Interim until the client answers: A25 (an Organizer cannot cancel after the start) and
+     * 17 Dec). Confirmed by the client on 18 Dec: A25 (an Organizer cannot cancel after the start) and
      * A26 (a Student can cancel a Waitlisted entry in the last 3 hours).
+     * {@code receivedAt} is the instant the request was received, read before the event lock (EVR-48).
      */
-    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor) {
+    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor, Instant receivedAt) {
         boolean untilTheStart = actor.role() == Actor.Role.ORGANIZER
                 || registration.getStatus() == RegistrationStatus.WAITLISTED;
         Instant limit = untilTheStart
                 ? event.getStartTime()
                 : event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
-        if (Instant.now(clock).isAfter(limit)) {
+        if (receivedAt.isAfter(limit)) {
             throw new DomainException("CANCELLATION_CLOSED",
                     "Cancellation is closed for event " + event.getId()
                             + ": cancellations were accepted until " + limit + " (UTC)");
