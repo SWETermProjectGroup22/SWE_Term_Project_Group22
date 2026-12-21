@@ -106,7 +106,7 @@ public class RegistrationService {
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = findRegistration(registrationId);
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
-        checkCancelAuthority(registration, event, actor);
+        checkCancelAuthority(registration, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
         checkCancellationTimeLimit(registration, event, actor);
         RegistrationStatus previous = registration.getStatus();
@@ -166,14 +166,13 @@ public class RegistrationService {
         return new DomainException("NOT_FOUND", "Registration not found: " + registrationId);
     }
 
-    /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
-    private void checkCancelAuthority(Registration registration, Event event, Actor actor) {
+    /** SR-7 as changed by CR-2 (EVR-48): only the owning student or an Organizer (any Organizer, not only the event's) can cancel a registration. */
+    private void checkCancelAuthority(Registration registration, Actor actor) {
         boolean owner = actor.id().equals(registration.getStudentId());
-        boolean organizerOfEvent = actor.role() == Actor.Role.ORGANIZER
-                && actor.id().equals(event.getOrganizerId());
-        if (!owner && !organizerOfEvent) {
+        boolean organizer = actor.role() == Actor.Role.ORGANIZER;
+        if (!owner && !organizer) {
             throw new DomainException("FORBIDDEN",
-                    "Only the owning student or an organizer of the event can cancel registration "
+                    "Only the owning student or an Organizer can cancel registration "
                             + registration.getId());
         }
     }
@@ -231,7 +230,8 @@ public class RegistrationService {
 
     /**
      * SR-6: position of a Waitlisted entry on its event's waiting list (1 = next in line).
-     * Computed from (requested_at, request_seq), not stored (decision of 13 Dec on EVR-22), so the
+     * Computed from (role_holder, requested_at, request_seq), not stored (decision of 13 Dec on EVR-22;
+     * role-holders first since CR-1, EVR-29), so the
      * entries behind a cancelled or promoted one move up without renumbering (A10).
      */
     @Transactional(readOnly = true)
@@ -242,6 +242,6 @@ public class RegistrationService {
     @Transactional(readOnly = true)
     public List<Registration> listForEvent(UUID eventId) {
         eventService.getEvent(eventId);
-        return registrations.findByEventIdOrderByRequestedAtAsc(eventId);
+        return registrations.findByEventIdInListOrder(eventId);
     }
 }
