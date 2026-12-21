@@ -141,8 +141,9 @@ public class RegistrationService {
      * SR-9: a cancellation received after its limit is rejected; a request at exactly the limit is
      * accepted. A Student can cancel a Registered entry until 3 hours before the start (CL-1). For an
      * Organizer (A20) and for a Waitlisted entry (A23) the limit is the event start (CR-3, client,
-     * 17 Dec). Interim until the client answers: A25 (an Organizer cannot cancel after the start) and
+     * 17 Dec). Confirmed by the client on 18 Dec: A25 (an Organizer cannot cancel after the start) and
      * A26 (a Student can cancel a Waitlisted entry in the last 3 hours).
+     * {@code now} is the instant the request was received, read before the event lock (EVR-48).
      */
     private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor, Instant now) {
         boolean untilTheStart = actor.role() == Actor.Role.ORGANIZER
