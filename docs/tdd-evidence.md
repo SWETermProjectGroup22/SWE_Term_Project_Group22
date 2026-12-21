@@ -275,6 +275,29 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | None: one dependency, one configuration class and one row in the role table. |
 | Note | AC4 checked by hand on 18 Dec on a local `docker compose up --build`: after Authorize as `S-0001`, a registration returned 201 REGISTERED and its cancellation 200 CANCELLED (the cancel still asks for `actorId` and `role` until EVR-36). |
 
+## EVR-28 · SR-16 (CR-1): a marked Waitlisted entry takes a free extra place (cycle 2 of 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-28, `MarkRoleHolderIT` (AC1 `aMarkedWaitlistedEntryTakesAFreeExtraPlace`; AC2 `aMarkedWaitlistedEntryStaysWaitlistedWhenTheExtraPlacesAreTaken`; guards `aMarkedWaitlistedEntryStaysWaitlistedWithoutExtraQuota`, `aMarkedRegisteredEntryKeepsItsMainPlaceWhenAnExtraPlaceIsFree`, `aMarkedCancelledEntryTakesNoExtraPlace`) and `MarkRoleHolderConcurrencyIT` (`tenMarkingsAtTheSameTimeFillExactlyTheThreeExtraPlaces`). Source: SR-16, CR-1 (client meeting #2, 13 Dec, G3 to G6), decision table rule R2, ADR-005 point 3; event lock: EVR-44, OP-2 (17 Dec) |
+| Author(s) | Egehan |
+| Red | `0526f77`, tag `tdd/EVR-28-red-extra-place`, [CI run 50503256053](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50503256053) (failure). `Tests run: 140, Failures: 3, Errors: 0` (integration tests): `expected: REGISTERED but was: WAITLISTED` (AC1), `expected: 1L but was: 0L` (AC2, no extra place was taken) and `expected: 3L but was: 0L` (concurrent markings). The three guards and all other tests passed, so it was not a compile or environment error. |
+| Green | `a1d72cd`, `markRoleHolder` reads the event id, locks the event (`findByIdForUpdate`), loads and marks the entry, and promotes a Waitlisted entry to `EXTRA` if fewer extra places are taken than the extra quota. Local full suite with Docker before the commit: 140 integration tests and 3 unit tests, 0 failures. [CI run 50503540512](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50503540512) (success). |
+| Refactor | None: `cancel`, `markAttendance` and `markRoleHolder` now repeat the same lock step. It is left as it is, because PR #48 changes `cancel` in the same class. |
+| Replaced tests | None: the tests of cycle 1 use an event with extra quota 0 and pass without a change. |
+| Note | Check of the concurrency test: with the lock removed (local change, not committed), all 10 entries got an extra place and the test failed (`expected: 3L but was: 10L`). The rules for a freed extra place (C3 to C5) are part of EVR-30. |
+
+## EVR-28 · SR-13 for SR-16 (A22): a promotion by role-holder marking is recorded with actor SYSTEM (cycle 3)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-28, `StateChangeOnRoleHolderMarkingIT` (`markingThatTakesAFreeExtraPlaceAddsOneSystemRecordWithTheMarkingAsCause`; guards `markingThatLeavesTheEntryWaitlistedAddsNoRecord`, `markingARegisteredEntryAddsNoRecord`). Source: SR-13 (SRS v1.38: "An automatic promotion is recorded with the actor SYSTEM and a cause that names the triggering operation and its actor (cancellation, role-holder marking SR-16, opening extra places SR-17)"), A22. Found when main (EVR-38, PR #46) was merged into this branch on 21 Dec: the promotion in `markRoleHolder` added no record. |
+| Author(s) | Egehan |
+| Red | `aaf7128`, tag `tdd/EVR-28-red-log`, [CI run 50814851706](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50814851706) (failure). `Tests run: 197, Failures: 1, Errors: 0` (integration tests): `Expected size: 1 but was: 0`. The assertion on the extra place passed, so the entry was promoted and only the record was missing. The two guards and all other tests passed, so it was not a compile or environment error. |
+| Green | `9278716`, `markRoleHolder` records WAITLISTED to REGISTERED with actor `SYSTEM` and cause `ROLE_HOLDER_MARKED by <organizer id>`, like the promotions after a cancellation and at the opening of the extra places; the time is read after the event lock (ADR-002 decision point 5). Local full suite with Docker before the commit: 197 integration tests, 0 failures. [CI run 50815623812](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50815623812) (attempt 1: all 197 tests passed but the step "HTML test reports" failed, because Maven could not download the site descriptor of `spring-boot-starter-parent`; attempt 2 of the failed job: success). |
+| Refactor | None: one call to the existing `recordChange`. |
+| Replaced tests | None. Merging main also changed `MarkRoleHolderConcurrencyIT`: its clean-up now removes the state-change records of its event first, as `RegistrationLockDeadlineIT` does since EVR-38 (commit `8cc0716`). |
+
 ## EVR-29 · SR-6 changed by CR-1: role-holders first on the waiting list (cycle 1 of 2)
 
 | Field | Content |
