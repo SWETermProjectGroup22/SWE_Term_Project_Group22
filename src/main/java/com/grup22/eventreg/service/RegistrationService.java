@@ -52,7 +52,7 @@ public class RegistrationService {
         // ADR-002 Decision point 1: lock the event row, so concurrent requests are handled one by one (SR-4, NFR-1).
         Event event = events.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
-        if (now.isAfter(event.getRegistrationDeadline())) {
+        if (!now.isBefore(event.getRegistrationDeadline())) {
             throw new DomainException("REGISTRATION_CLOSED",
                     "Registration deadline has passed for event " + eventId);
         }
