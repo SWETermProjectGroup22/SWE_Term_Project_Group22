@@ -6,6 +6,7 @@ import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationRepository.EntryCount;
 import com.grup22.eventreg.domain.RegistrationStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.EnumMap;
@@ -17,7 +18,6 @@ import java.util.UUID;
  * an entry that changes its state at the same moment is never counted twice or left out.
  */
 @Service
-@Transactional(readOnly = true)
 public class EventSummaryService {
 
     private final EventService eventService;
@@ -28,7 +28,12 @@ public class EventSummaryService {
         this.registrations = registrations;
     }
 
-    /** An unknown event is rejected with NOT_FOUND (SR-14). */
+    /**
+     * An unknown event is rejected with NOT_FOUND (SR-14). The event and the counts are read by two
+     * queries; REPEATABLE READ makes both read the same snapshot on PostgreSQL, so the opened flag and
+     * the counts always come from the same moment (EVR-64, review of PR #40 point 4).
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public EventSummary summarize(UUID eventId) {
         Event event = eventService.getEvent(eventId);
         Map<RegistrationStatus, Long> entries = new EnumMap<>(RegistrationStatus.class);
@@ -41,6 +46,7 @@ public class EventSummaryService {
             }
         }
         return new EventSummary(event.getId(), event.getCapacity(), event.getExtraCapacity(),
+                event.isExtraPlacesOpened(),
                 entries.getOrDefault(RegistrationStatus.REGISTERED, 0L),
                 registered.getOrDefault(PlaceType.MAIN, 0L),
                 registered.getOrDefault(PlaceType.EXTRA, 0L),

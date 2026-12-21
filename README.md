@@ -145,7 +145,11 @@ passed:
 Next to these, **startup-time** measures NFR-3 on its own: on a new runner with only
 Docker and no cached images, `docker compose up --build` must bring the health check
 to UP within 120 s, three times. The times, the runner image and the Docker version
-are in the job summary; the official result is the run on `main`. To try it on your
+are in the job summary; the official result is the run on `main`. The image build
+still starts from nothing in every run; only the Maven download in it is tried up to
+3 times (EVR-66), so one short network error at Maven Central does not fail the job.
+A retry adds at least 10-30 s to that run's time and shows in the log as
+`EVR-66: Maven download failed (attempt n of 3)`. To try it on your
 own machine (it keeps your Docker cache, so the times are "warm"):
 
 ```bash
