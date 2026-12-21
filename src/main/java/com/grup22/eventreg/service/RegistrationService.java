@@ -75,6 +75,9 @@ public class RegistrationService {
      * event are handled one after another and cannot promote more entries than places were freed.
      */
     public Registration cancel(UUID registrationId, Actor actor) {
+        // ADR-002 Decision point 4, as for a registration: the request is "received" before it waits
+        // for the lock (SR-9; Requirements Lead on EVR-43, 20 Dec).
+        Instant now = Instant.now(clock);
         UUID eventId = registrations.findEventIdById(registrationId)
                 .orElseThrow(() -> registrationNotFound(registrationId));
         Event event = events.findByIdForUpdate(eventId)
@@ -83,7 +86,7 @@ public class RegistrationService {
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
-        checkCancellationTimeLimit(registration, event, actor);
+        checkCancellationTimeLimit(registration, event, actor, now);
         boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
         registration.cancel();
         // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
@@ -141,13 +144,13 @@ public class RegistrationService {
      * 17 Dec). Interim until the client answers: A25 (an Organizer cannot cancel after the start) and
      * A26 (a Student can cancel a Waitlisted entry in the last 3 hours).
      */
-    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor) {
+    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor, Instant now) {
         boolean untilTheStart = actor.role() == Actor.Role.ORGANIZER
                 || registration.getStatus() == RegistrationStatus.WAITLISTED;
         Instant limit = untilTheStart
                 ? event.getStartTime()
                 : event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
-        if (Instant.now(clock).isAfter(limit)) {
+        if (now.isAfter(limit)) {
             throw new DomainException("CANCELLATION_CLOSED",
                     "Cancellation is closed for event " + event.getId()
                             + ": cancellations were accepted until " + limit + " (UTC)");
