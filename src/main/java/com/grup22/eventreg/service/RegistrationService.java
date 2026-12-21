@@ -81,7 +81,7 @@ public class RegistrationService {
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = findRegistration(registrationId);
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
-        checkCancelAuthority(registration, event, actor);
+        checkCancelAuthority(registration, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
         checkCancellationTimeLimit(registration, event, actor);
         boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
@@ -124,7 +124,7 @@ public class RegistrationService {
     }
 
     /** SR-7 as changed by CR-2 (EVR-48): only the owning student or an Organizer (any Organizer, not only the event's) can cancel a registration. */
-    private void checkCancelAuthority(Registration registration, Event event, Actor actor) {
+    private void checkCancelAuthority(Registration registration, Actor actor) {
         boolean owner = actor.id().equals(registration.getStudentId());
         boolean organizer = actor.role() == Actor.Role.ORGANIZER;
         if (!owner && !organizer) {
