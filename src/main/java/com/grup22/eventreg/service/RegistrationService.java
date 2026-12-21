@@ -119,7 +119,7 @@ public class RegistrationService {
         // A cancelled Waitlisted entry frees no place: nobody is promoted.
         if (freesAPlace) {
             // ADR-005 point 4: read the place only after the state check; the promoted entry takes
-            // the place the cancelled entry freed (always MAIN until extra places exist, EVR-30).
+            // the place the cancelled entry freed. The rules for a freed extra place (C3-C5) follow in EVR-30.
             PlaceType freedPlace = registration.getPlace();
             registrations.findEarliestWaitlisted(eventId).ifPresent(next -> {
                 RegistrationStatus waiting = next.getStatus();
@@ -145,15 +145,36 @@ public class RegistrationService {
      * the organizer of the event (direction team, same standing: 13 Dec, G17). A Student is
      * rejected with FORBIDDEN and the entry does not change (AC4). The role check comes before the
      * lookup, so a Student gets FORBIDDEN for any id and cannot learn which entries exist (review of PR #25).
+     * AC1 (decision table R2): a marked Waitlisted entry takes a free extra place at once; with no free
+     * extra place it stays Waitlisted (AC2). ADR-002: the event is locked before the entry is loaded, so
+     * markings at the same time cannot fill more extra places than the extra quota.
      */
     public Registration markRoleHolder(UUID registrationId, Actor actor) {
         if (actor.role() != Actor.Role.ORGANIZER) {
             throw new DomainException("FORBIDDEN",
                     "Only an Organizer can mark a role-holder on registration " + registrationId);
         }
+        UUID eventId = registrations.findEventIdById(registrationId)
+                .orElseThrow(() -> registrationNotFound(registrationId));
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = findRegistration(registrationId);
         registration.markAsRoleHolder();
+        if (registration.getStatus() == RegistrationStatus.WAITLISTED && hasFreeExtraPlace(event)) {
+            RegistrationStatus waiting = registration.getStatus();
+            registration.promote(PlaceType.EXTRA);
+            // SR-13, A22: the system promotes; the cause names the marking and its Organizer. The time is
+            // read after the event lock (ADR-002 decision point 5).
+            recordChange(registration, waiting, Instant.now(clock), StateChange.SYSTEM,
+                    "ROLE_HOLDER_MARKED by " + actor.id());
+        }
         return registration;
+    }
+
+    /** ADR-005 point 3: never more Registered entries in extra places than the extra quota. */
+    private boolean hasFreeExtraPlace(Event event) {
+        return registrations.countByEventIdAndStatusAndPlace(
+                event.getId(), RegistrationStatus.REGISTERED, PlaceType.EXTRA) < event.getExtraCapacity();
     }
 
     /** An unknown registration id is answered with NOT_FOUND (SR-14). */
