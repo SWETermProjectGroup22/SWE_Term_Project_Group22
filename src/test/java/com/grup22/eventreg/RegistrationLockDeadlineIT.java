@@ -71,6 +71,8 @@ class RegistrationLockDeadlineIT {
 
     @AfterEach
     void removeOwnData() {
+        // SR-13 (EVR-38): the state-change records reference the entries, so they are removed first.
+        jdbc.update("DELETE FROM state_change WHERE registration_id IN (SELECT id FROM registration WHERE event_id = ?)", eventId);
         registrations.deleteAll(registrations.findByEventIdOrderByRequestedAtAsc(eventId));
         events.deleteById(eventId);
         // The test moves the shared clock past the deadline; put it back so other test classes start from the default.

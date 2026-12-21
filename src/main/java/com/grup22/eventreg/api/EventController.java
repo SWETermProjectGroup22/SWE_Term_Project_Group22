@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -68,10 +69,13 @@ public class EventController {
         return EventResponse.from(eventService.getEvent(eventId));
     }
 
-    /** SR-17 (EVR-30): Organizer only, see the role table in SecurityConfig. */
+    /**
+     * SR-17 (EVR-30): Organizer only, see the role table in SecurityConfig. SR-13: the Organizer who is
+     * logged in is named in the cause of the promotions (ADR-003 decision point 2).
+     */
     @PostMapping("/{eventId}/extra-places/open")
-    public EventResponse openExtraPlaces(@PathVariable UUID eventId) {
-        return EventResponse.from(eventService.openExtraPlaces(eventId));
+    public EventResponse openExtraPlaces(@PathVariable UUID eventId, Authentication authentication) {
+        return EventResponse.from(eventService.openExtraPlaces(eventId, CurrentActor.from(authentication)));
     }
 
     /** SR-12 (EVR-50): Organizer only, see the role table in SecurityConfig. */
