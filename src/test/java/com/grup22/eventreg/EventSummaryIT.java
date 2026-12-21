@@ -1,5 +1,6 @@
 package com.grup22.eventreg;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.Event;
 import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
@@ -32,8 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * EVR-50 / SR-12 (US-12 AC2, AC4): an Organizer gets a summary of an event with its capacity and the
  * number of entries in each of the states Registered, Waitlisted, Attended and NoShow. Cancelled
  * entries are not counted (Requirements Lead, 16 Dec). Cycle 1 covers AC1-AC5 of the card, cycle 2
- * the extra quota and the split into main and extra places (AC6). Whether the extra places are opened
- * is added after EVR-30 (SR-17).
+ * the extra quota and the split into main and extra places (AC6). Cycle 3 (EVR-64) adds whether the
+ * extra places are opened (SR-17).
  *
  * The entries are stored through the repository, because marking attendance (SR-10, EVR-51) is not on
  * main yet. Each state has a different count, so a swapped field cannot pass.
@@ -46,6 +47,7 @@ class EventSummaryIT {
 
     private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
     private static final int CAPACITY = 10;
+    private static final Actor ORGANIZER = new Actor("ORG-01", Actor.Role.ORGANIZER);
 
     @Autowired MockMvc mvc;
     @Autowired EventService eventService;
@@ -176,6 +178,42 @@ class EventSummaryIT {
                 .andExpect(jsonPath("$.registered").value(4))
                 .andExpect(jsonPath("$.registeredMain").value(4))
                 .andExpect(jsonPath("$.registeredExtra").value(0));
+    }
+
+    // --- cycle 3: whether the extra places are opened (EVR-64 AC1, SR-12, SR-17) -----------------
+
+    /** An event with an extra quota that is not opened yet. */
+    @Test
+    void summaryShowsThatTheExtraPlacesAreNotOpened() throws Exception {
+        UUID event = newEvent("Leadership workshop", 3);
+
+        mvc.perform(get("/api/events/" + event + "/summary").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.extraCapacity").value(3))
+                .andExpect(jsonPath("$.extraPlacesOpened").value(false));
+    }
+
+    /**
+     * After the opening the flag is true. The waiting entry is promoted to an extra place by the opening
+     * (SR-17), so the flag and the counts of the same summary agree. The other event is not opened.
+     */
+    @Test
+    void summaryShowsThatTheExtraPlacesAreOpened() throws Exception {
+        UUID event = newEvent("Leadership workshop", 3);
+        UUID other = newEvent("Poetry evening", 3);
+        storeEntries(event, RegistrationStatus.REGISTERED, PlaceType.MAIN, CAPACITY);
+        storeEntries(event, RegistrationStatus.WAITLISTED, 1);
+
+        eventService.openExtraPlaces(event, ORGANIZER);
+
+        mvc.perform(get("/api/events/" + event + "/summary").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.extraPlacesOpened").value(true))
+                .andExpect(jsonPath("$.registeredExtra").value(1))
+                .andExpect(jsonPath("$.waitlisted").value(0));
+        mvc.perform(get("/api/events/" + other + "/summary").with(asOrganizer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.extraPlacesOpened").value(false));
     }
 
     // --- helpers --------------------------------------------------------------------------------
