@@ -6,6 +6,8 @@ import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
+import com.grup22.eventreg.domain.StateChange;
+import com.grup22.eventreg.domain.StateChangeRepository;
 import com.grup22.eventreg.service.EventService;
 import com.grup22.eventreg.service.RegistrationService;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +42,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  * limit of a Student's Registered entry and then releases the lock (same method as
  * RegistrationLockDeadlineIT for SR-5).
  *
+ * The same test also guards ADR-002 decision point 5 (review of PR #55 by the domain lead): the
+ * state-change record of the cancellation (SR-13) has the time the change was made, after the lock
+ * (LIMIT + 5 min), not the time the request was received. If the two instants were mixed up, either
+ * the cancellation would be closed or the record would carry RECEIVED.
+ *
  * No class-level @Transactional: the lock holder and the request must be separate committed
  * transactions, otherwise they would not compete. The test therefore removes its own data.
  */
@@ -51,6 +58,7 @@ class CancellationLockTimeLimitIT {
     private static final Instant START = Instant.parse("2026-12-21T18:00:00Z");
     private static final Instant LIMIT = START.minus(Duration.ofHours(3)); // Student, Registered entry
     private static final Instant RECEIVED = LIMIT.minus(Duration.ofMinutes(1));
+    private static final Instant LOCK_RELEASED = LIMIT.plus(Duration.ofMinutes(5));
 
     private static final Actor OWNER = new Actor("S-0001", Actor.Role.STUDENT);
 
@@ -58,6 +66,7 @@ class CancellationLockTimeLimitIT {
     @Autowired RegistrationService registrationService;
     @Autowired EventRepository events;
     @Autowired RegistrationRepository registrations;
+    @Autowired StateChangeRepository stateChanges;
     @Autowired TestClock clock;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired JdbcTemplate jdbc;
@@ -77,6 +86,8 @@ class CancellationLockTimeLimitIT {
 
     @AfterEach
     void removeOwnData() {
+        // SR-13 (EVR-38): the state-change records reference the entries, so they are removed first.
+        jdbc.update("DELETE FROM state_change WHERE registration_id IN (SELECT id FROM registration WHERE event_id = ?)", eventId);
         registrations.deleteAll(registrations.findByEventIdOrderByRequestedAtAsc(eventId));
         events.deleteById(eventId);
         // The test moves the shared clock past the limit; put it back so other test classes start from the default.
@@ -96,7 +107,7 @@ class CancellationLockTimeLimitIT {
                         () -> registrationService.cancel(registered.getId(), OWNER));
 
                 waitUntilARequestWaitsForALock();
-                clock.setTo(LIMIT.plus(Duration.ofMinutes(5))); // the limit passes while it waits
+                clock.setTo(LOCK_RELEASED); // the limit passes while it waits
                 assertThat(pending).as("the request must still be waiting for the lock").isNotDone();
                 return pending;
             }); // commit: the lock is released here
@@ -109,6 +120,14 @@ class CancellationLockTimeLimitIT {
                     .get()
                     .extracting(Registration::getStatus)
                     .isEqualTo(RegistrationStatus.CANCELLED);
+
+            // ADR-002 decision point 5: SR-13 records the time of the change (after the lock), not receivedAt.
+            assertThat(stateChanges.findByRegistrationId(registered.getId()))
+                    .filteredOn(change -> change.getNewStatus() == RegistrationStatus.CANCELLED)
+                    .singleElement()
+                    .extracting(StateChange::getChangedAt)
+                    .as("the cancellation is recorded at the time it was made, after the lock")
+                    .isEqualTo(LOCK_RELEASED);
         } finally {
             requester.shutdownNow();
         }

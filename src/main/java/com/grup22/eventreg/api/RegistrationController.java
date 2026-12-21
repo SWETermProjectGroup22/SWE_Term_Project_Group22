@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -81,11 +82,16 @@ public class RegistrationController {
     public record AttendanceRequest(@NotNull RegistrationStatus status) {
     }
 
-    /** SR-10 (EVR-51): an Organizer marks a Registered entry Attended or NoShow. */
+    /**
+     * SR-10 (EVR-51): an Organizer marks a Registered entry Attended or NoShow. SR-13 (EVR-38): the
+     * Organizer who is logged in is the actor of the state-change record (ADR-003 decision point 2).
+     */
     @PostMapping("/api/registrations/{registrationId}/attendance")
     public RegistrationResponse markAttendance(@PathVariable UUID registrationId,
-                                               @Valid @RequestBody AttendanceRequest request) {
-        return toResponse(registrationService.markAttendance(registrationId, request.status()));
+                                               @Valid @RequestBody AttendanceRequest request,
+                                               Authentication authentication) {
+        return toResponse(registrationService.markAttendance(registrationId, request.status(),
+                CurrentActor.from(authentication)));
     }
 
     private RegistrationResponse toResponse(Registration registration) {
