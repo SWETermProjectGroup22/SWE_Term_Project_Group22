@@ -1,6 +1,9 @@
 package com.grup22.eventreg.error;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,8 +33,16 @@ public class GlobalExceptionHandler {
             "INVALID_STATE_TRANSITION", "CANCELLATION_CLOSED", "ATTENDANCE_CLOSED",
             "NO_EXTRA_CAPACITY", "EXTRA_PLACES_ALREADY_OPEN");
 
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /**
+     * EVR-53 (AC1): a rejected request leaves one WARN line with method, path and error code, so a
+     * problem on a deploy can be traced. The path holds the event or registration id; the request
+     * body, the query string and the headers (Authorization) are not logged.
+     */
     @ExceptionHandler(DomainException.class)
-    public ResponseEntity<ErrorResponse> handle(DomainException e) {
+    public ResponseEntity<ErrorResponse> handle(DomainException e, HttpServletRequest request) {
+        log.warn("rejected {} {} code={}", request.getMethod(), request.getRequestURI(), e.getCode());
         HttpStatus status;
         if ("NOT_FOUND".equals(e.getCode())) {
             status = HttpStatus.NOT_FOUND;
