@@ -44,13 +44,13 @@ public class EventController {
     }
 
     public record EventResponse(UUID id, String title, int capacity, int extraCapacity,
-                                Instant registrationDeadline, Instant startTime, Instant endTime,
-                                String organizerId) {
+                                boolean extraPlacesOpened, Instant registrationDeadline,
+                                Instant startTime, Instant endTime, String organizerId) {
 
         static EventResponse from(Event event) {
             return new EventResponse(event.getId(), event.getTitle(), event.getCapacity(),
-                    event.getExtraCapacity(), event.getRegistrationDeadline(), event.getStartTime(),
-                    event.getEndTime(), event.getOrganizerId());
+                    event.getExtraCapacity(), event.isExtraPlacesOpened(), event.getRegistrationDeadline(),
+                    event.getStartTime(), event.getEndTime(), event.getOrganizerId());
         }
     }
 
@@ -66,6 +66,12 @@ public class EventController {
     @GetMapping("/{eventId}")
     public EventResponse get(@PathVariable UUID eventId) {
         return EventResponse.from(eventService.getEvent(eventId));
+    }
+
+    /** SR-17 (EVR-30): Organizer only, see the role table in SecurityConfig. */
+    @PostMapping("/{eventId}/extra-places/open")
+    public EventResponse openExtraPlaces(@PathVariable UUID eventId) {
+        return EventResponse.from(eventService.openExtraPlaces(eventId));
     }
 
     /** SR-12 (EVR-50): Organizer only, see the role table in SecurityConfig. */

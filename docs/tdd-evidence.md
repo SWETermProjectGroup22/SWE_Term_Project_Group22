@@ -351,6 +351,17 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | No production change. StateChangeLogIT green locally (14 tests). |
 | Refactor | None. |
 
+## EVR-30 · SR-17: an Organizer opens the extra places of an event (cycle 1)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `OpenExtraPlacesIT` (`organizerOpensTheExtraPlacesOfOneEvent`, `organizerOfAnotherEventCanOpenTheExtraPlaces`, `openingAlreadyOpenedExtraPlacesIsRejectedAndChangesNothing`, `openingAnEventWithoutExtraQuotaIsRejectedAndChangesNothing`; guards `studentIsForbiddenAndNothingChanges`, `openingAnUnknownEventIsNotFoundAndNothingChanges`). Source: SR-17, client meeting #2 (13 Dec, G6); Requirements Lead decisions of 17 Dec on EVR-30 (an opening that cannot change anything is rejected) |
+| Author(s) | Melisa |
+| Red | `b60a13b`, tag `tdd/EVR-30-red`, [CI run 50297297987](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50297297987) (failure). `Tests run: 136, Failures: 4` (integration tests): the two opening tests fail with `JSON path "$.extraPlacesOpened" expected:<true> but was:<false>`, the two rejection tests with `Status expected:<409> but was:<200>`. The commit added a skeleton (endpoint, role table row, response field and a service method that returns the event unchanged), so the code compiled; the two guards and all earlier tests passed. It was not a compile or environment error: nothing was opened or checked yet. |
+| Green | `5cd8a9b`: `EventService.openExtraPlaces` reads the event with the lock of ADR-002 (`findByIdForUpdate`), rejects an extra quota of 0 (`NO_EXTRA_CAPACITY`) and extra places that are already opened (`EXTRA_PLACES_ALREADY_OPEN`), both 409, and then sets `Event.extraPlacesOpened`. [CI run 50298239504](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50298239504) (success, all four jobs): 136 integration tests and 3 unit tests, 0 failures. |
+| Refactor | No separate step: the only duplication, the "Event not found" error, was moved to one method in the Green commit. |
+| Note | The field and migration V6 come from PR #45. Two simultaneous openings are not tested; the lock is expected to let only the first one pass. Filling the free extra places from the waiting list, R3 and C1-C6 follow in later cycles, so SR-17 is not complete with this cycle. |
+
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
 | Field | Content |
