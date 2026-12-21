@@ -362,6 +362,39 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | No separate step: the only duplication, the "Event not found" error, was moved to one method in the Green commit. |
 | Note | The field and migration V6 come from PR #45. Two simultaneous openings are not tested; the lock is expected to let only the first one pass. Filling the free extra places from the waiting list, R3 and C1-C6 follow in later cycles, so SR-17 is not complete with this cycle. |
 
+## EVR-30 · SR-17 (R3): a later request takes a free extra place after the opening (cycle 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `RegisterInOpenedExtraPlacesIT` (R3 `unmarkedRequestTakesAFreeExtraPlaceAfterOpening`; boundary R3/R5 `requestAfterTheLastExtraPlaceIsWaitlisted`; guards R4 `unmarkedRequestIsWaitlistedWhileTheExtraPlacesAreNotOpened`, R1 `freeMainPlaceIsTakenBeforeAnOpenedExtraPlace`). Source: SR-17, client meeting #2 (13 Dec, G6); Decision Table - Place assignment (CR-1), rules R1, R3-R5 |
+| Author(s) | Melisa |
+| Red | `22016fa`, tag `tdd/EVR-30-red-r3`, [CI run 50509046806](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50509046806) (failure). `Tests run: 146, Failures: 2` (integration tests): the R3 test and the boundary test fail with `expected: REGISTERED but was: WAITLISTED`, because `register` did not look at `extraPlacesOpened`. No production code was changed in this commit and the code compiled; the two guards and all earlier tests passed. |
+| Green | `004c17d`: when no main place is free and the extra places are opened, `RegistrationService.register` counts the Registered entries in extra places under the event lock (ADR-002) and gives an extra place while the count is below the extra quota (ADR-005 point 3). [CI run 50509379395](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50509379395) (success, all four jobs): 146 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None in this cycle. PR #49 adds a method with the same count (`hasFreeExtraPlace`); the duplication can be removed when both are on `main`. |
+| Note | Concurrent requests for the last extra place are not tested. Filling the free extra places from the waiting list at the opening and C1-C6 follow in later cycles, so SR-17 is not complete with this cycle. |
+
+## EVR-30 · SR-17: opening fills the free extra places from the waiting list (cycle 3)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `FillExtraPlacesOnOpeningIT` (`openingGivesTheFreeExtraPlacesToTheEarliestWaitingEntries`, `extraPlaceLeftAfterTheWaitingListIsEmptyGoesToALaterRequest`, `laterRequestDoesNotOvertakeTheWaitingList`, boundary `openingFillsOnlyTheExtraPlacesThatAreStillFree`; guards `openingWithoutWaitingEntriesLeavesTheExtraPlacesFree`, `waitingEntryOfAnotherEventStaysWaitlisted`). Source: SR-17, client meeting #2 (13 Dec, G6); acceptance criteria of EVR-30; order of SR-6 |
+| Author(s) | Melisa |
+| Red | `05f18f0`, tag `tdd/EVR-30-red-fill`, [CI run 50662197958](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50662197958) (failure). `Tests run: 158, Failures: 4` (integration tests): the four tests fail with `expected: REGISTERED but was: WAITLISTED`, because `openExtraPlaces` only marked the extra places as opened and promoted nobody. The code compiled; the two guards and all earlier tests passed. The run is on the merge commit `fc54f0b` (PR #47 branch with `main`), because CI does not start while the branch conflicts with `main`; the test file is the same as in `05f18f0`. |
+| Green | `651774f`: after the opening, `EventService.openExtraPlaces` promotes the earliest Waitlisted entry to an extra place while an extra place is free and somebody is waiting, in the same transaction and under the event lock (ADR-002, ADR-005 point 3). [CI run 50662719847](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50662719847) (success, all four jobs): 158 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None in this cycle: the order comes from `findEarliestWaitlisted`, which `cancel` already uses. The count of used extra places is now in `register` and here (and in PR #49); the duplication can be removed when all are on `main`. |
+| Note | A request that arrives at the same time as the opening is not tested. The state-change records of these promotions (SR-13) follow after PR #46, role-holders first after PR #38, and C3-C5 in a later cycle. |
+
+## EVR-30 · SR-13 for SR-17: promotions at the opening and later requests in an extra place are recorded (cycle 5)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `StateChangeOnOpeningIT` (`openingAddsOneSystemRecordForEachPromotedEntryWithTheOpeningAsCause`, `registrationInAnOpenedExtraPlaceAddsOneRecordWithTheStudentAsActor`; guards `openingWithoutWaitingEntriesAddsNoRecord`, `rejectedSecondOpeningAddsNoRecord`). Source: SR-13, A22; review of PR #51 (Ege, 21 Dec) |
+| Author(s) | Melisa |
+| Red | `64ca0d4`, tag `tdd/EVR-30-red-records`, [CI run 50784696582](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50784696582) (failure). `Tests run: 179, Failures: 2` (integration tests): both tests fail with `Expected size: 1 but was: 0`, because `openExtraPlaces` and the R3 branch of `register` changed the state of an entry without a record. Only the test class was added in this commit and the code compiled; the two guards and all earlier tests passed. The state-change log itself (PR #46) was merged into the branch before, in `8c10670`. |
+| Green | `8a27db1`: `EventService.openExtraPlaces` takes the logged-in Organizer (ADR-003) and saves one record for each promotion, `WAITLISTED` to `REGISTERED`, with the actor `SYSTEM`, the cause `EXTRA_PLACES_OPENED by <organizer id>` and the time read after the event lock (ADR-002 decision point 5). The R3 branch of `register` uses `recordNewEntry` like every other new entry. The calls in `FillExtraPlacesOnOpeningIT` and `RegisterInOpenedExtraPlacesIT` have the new parameter; their assertions are unchanged. [CI run 50785509517](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50785509517) (success, all four jobs): 179 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None in this cycle. |
+| Note | An opening without waiting entries is not recorded (known limitation, Requirements Lead, 19 Dec). Cycle 4 (freed extra places) is in PR #54. |
+
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
 | Field | Content |

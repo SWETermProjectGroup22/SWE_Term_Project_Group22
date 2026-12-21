@@ -68,8 +68,18 @@ public class RegistrationService {
             return recordNewEntry(registrations.save(new Registration(eventId, studentId,
                     RegistrationStatus.REGISTERED, PlaceType.MAIN, now)), studentId);
         }
-        // SR-6: a request for a full event is waitlisted. CR-1 R4/R5: an unmarked student does not take
-        // an extra place while the extra places are not opened (opening them is SR-17, EVR-30).
+        // Decision table R3 (SR-17): after the extra places are opened, a free extra place is taken.
+        // ADR-005 point 3: never more Registered entries in extra places than the extra quota.
+        if (event.isExtraPlacesOpened()) {
+            long inExtraPlaces = registrations.countByEventIdAndStatusAndPlace(
+                    eventId, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
+            if (inExtraPlaces < event.getExtraCapacity()) {
+                return recordNewEntry(registrations.save(new Registration(eventId, studentId,
+                        RegistrationStatus.REGISTERED, PlaceType.EXTRA, now)), studentId);
+            }
+        }
+        // SR-6: a request for a full event is waitlisted. R4: an unmarked student does not take an extra
+        // place while the extra places are not opened; R5: no extra place is free.
         return recordNewEntry(registrations.save(new Registration(eventId, studentId,
                 RegistrationStatus.WAITLISTED, null, now)), studentId);
     }
