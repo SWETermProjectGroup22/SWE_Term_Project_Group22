@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -28,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * rejected; a rejected request leaves the registration unchanged. Only an actor with the ORGANIZER
  * role counts as the event's organizer (PR #14 review): the organizer's id with the STUDENT role is
  * rejected.
+ * Changed by CR-2 (EVR-48): any Organizer can cancel, also the organizer of another event;
+ * organizerOfAnotherEventIsRejected was replaced by organizerOfAnotherEventCanCancel.
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -73,14 +76,14 @@ class CancelAuthorityIT {
         assertThat(statusOfTheRegistration()).isEqualTo(RegistrationStatus.REGISTERED);
     }
 
+    /** Replaces organizerOfAnotherEventIsRejected (EVR-21): CR-2 lets any Organizer cancel (EVR-48, AC4). */
     @Test
-    void organizerOfAnotherEventIsRejected() {
-        assertThatThrownBy(() ->
+    void organizerOfAnotherEventCanCancel() {
+        assertThatCode(() ->
                 registrationService.cancel(registration.getId(), new Actor("ORG-02", Actor.Role.ORGANIZER)))
-                .isInstanceOf(DomainException.class)
-                .extracting("code").isEqualTo("FORBIDDEN");
+                .doesNotThrowAnyException();
 
-        assertThat(statusOfTheRegistration()).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(statusOfTheRegistration()).isEqualTo(RegistrationStatus.CANCELLED);
     }
 
     @Test
