@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ class RegistrationConcurrencyIT {
     @Autowired EventRepository events;
     @Autowired RegistrationRepository registrations;
     @Autowired TestClock clock;
+    @Autowired JdbcTemplate jdbc;
 
     private UUID eventId;
 
@@ -66,6 +68,8 @@ class RegistrationConcurrencyIT {
 
     @AfterEach
     void removeOwnData() {
+        // SR-13 (EVR-38): the state-change records reference the entries, so they are removed first.
+        jdbc.update("DELETE FROM state_change WHERE registration_id IN (SELECT id FROM registration WHERE event_id = ?)", eventId);
         registrations.deleteAll(registrations.findByEventIdOrderByRequestedAtAsc(eventId));
         events.deleteById(eventId);
     }

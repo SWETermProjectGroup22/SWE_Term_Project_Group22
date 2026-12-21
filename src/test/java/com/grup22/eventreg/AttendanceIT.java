@@ -56,6 +56,8 @@ class AttendanceIT {
     private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
     private static final Instant START = Instant.parse("2026-12-21T18:00:00Z");
     private static final Instant END = Instant.parse("2026-12-21T21:00:00Z");
+    /** EVR-38: the service takes the Organizer who marks (the endpoint takes it from the login). */
+    private static final Actor ORGANIZER = new Actor("ORG-01", Actor.Role.ORGANIZER);
 
     @Autowired EventService eventService;
     @Autowired RegistrationService registrationService;
@@ -93,7 +95,7 @@ class AttendanceIT {
     void registeredEntryMarkedAttendedAtTheStartInstantBecomesAttended() {
         clock.setTo(START);
 
-        registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED);
+        registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED, ORGANIZER);
 
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.ATTENDED);
     }
@@ -102,7 +104,7 @@ class AttendanceIT {
     void registeredEntryMarkedNoShowAtTheEndInstantBecomesNoShow() {
         clock.setTo(END);
 
-        registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW);
+        registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW, ORGANIZER);
 
         assertThat(statusOf(registered)).isEqualTo(RegistrationStatus.NO_SHOW);
     }
@@ -113,7 +115,7 @@ class AttendanceIT {
     void markingOneSecondBeforeTheStartIsRejectedAndTheEntryStaysRegistered() {
         clock.setTo(START.minusSeconds(1));
 
-        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED))
+        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED, ORGANIZER))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo("ATTENDANCE_CLOSED");
 
@@ -124,7 +126,7 @@ class AttendanceIT {
     void markingOneSecondAfterTheEndIsRejectedAndTheEntryStaysRegistered() {
         clock.setTo(END.plusSeconds(1));
 
-        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW))
+        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW, ORGANIZER))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo("ATTENDANCE_CLOSED");
 
@@ -137,7 +139,7 @@ class AttendanceIT {
     void waitlistedEntryCannotBeMarkedAndStaysWaitlisted() {
         clock.setTo(START);
 
-        assertThatThrownBy(() -> registrationService.markAttendance(waitlisted.getId(), RegistrationStatus.ATTENDED))
+        assertThatThrownBy(() -> registrationService.markAttendance(waitlisted.getId(), RegistrationStatus.ATTENDED, ORGANIZER))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo("INVALID_STATE_TRANSITION");
 
@@ -148,7 +150,7 @@ class AttendanceIT {
     void cancelledEntryCannotBeMarkedAndStaysCancelled() {
         clock.setTo(START);
 
-        assertThatThrownBy(() -> registrationService.markAttendance(cancelled.getId(), RegistrationStatus.ATTENDED))
+        assertThatThrownBy(() -> registrationService.markAttendance(cancelled.getId(), RegistrationStatus.ATTENDED, ORGANIZER))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo("INVALID_STATE_TRANSITION");
 
@@ -158,9 +160,9 @@ class AttendanceIT {
     @Test
     void attendedEntryCannotBeMarkedNoShowAndStaysAttended() {
         clock.setTo(START);
-        registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED);
+        registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED, ORGANIZER);
 
-        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW))
+        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW, ORGANIZER))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo("INVALID_STATE_TRANSITION");
 
@@ -170,9 +172,9 @@ class AttendanceIT {
     @Test
     void noShowEntryCannotBeMarkedAttendedAndStaysNoShow() {
         clock.setTo(START);
-        registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW);
+        registrationService.markAttendance(registered.getId(), RegistrationStatus.NO_SHOW, ORGANIZER);
 
-        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED))
+        assertThatThrownBy(() -> registrationService.markAttendance(registered.getId(), RegistrationStatus.ATTENDED, ORGANIZER))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo("INVALID_STATE_TRANSITION");
 

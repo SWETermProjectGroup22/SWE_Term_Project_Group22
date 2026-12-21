@@ -275,6 +275,93 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | None: one dependency, one configuration class and one row in the role table. |
 | Note | AC4 checked by hand on 18 Dec on a local `docker compose up --build`: after Authorize as `S-0001`, a registration returned 201 REGISTERED and its cancellation 200 CANCELLED (the cancel still asks for `actorId` and `role` until EVR-36). |
 
+## EVR-38 · SR-13: a registration adds one state-change record with the student as actor (cycle 1)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT` (`registrationThatGetsAPlaceAddsOneRecordWithTheStudentAsActor`, `registrationOnAFullEventAddsOneWaitlistedRecord`; guards `duplicateRegistrationAddsNoRecord`, `registrationAfterTheDeadlineAddsNoRecord`). Source: SR-13 (SRS v1.4), A22; AC of EVR-38 updated on 18 Dec to the current SR-13 statement (waiting-list placement in scope) |
+| Author(s) | Ege |
+| Red | `5ac026d`, tag `tdd/EVR-38-red`, [CI run 50296943196](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50296943196) (failure: `build-and-test` failed with `Tests run: 132, Failures: 2`; `image` and `deploy-test` skipped). A compile-only skeleton came first (`d0b0f5e`: table `state_change` in V6, `StateChange`, `StateChangeRepository`, nothing recorded), so both tests fail on behaviour: `Expected size: 1 but was: 0`. The two guards pass at Red and must keep passing. |
+| Green | `f8b7602`: `register` saves one `StateChange` (previous state null, new state REGISTERED or WAITLISTED, time of the request, actor the student, cause null) in the same transaction; rejected requests throw before it. Tests changed on purpose: `EventRegistrationFlowIT`, `RegistrationConcurrencyIT` and `RegistrationLockDeadlineIT` delete their own entries, so they now delete the state-change records of those entries first (foreign key); no test removed. [CI run 50297527134](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50297527134) (success: `Tests run: 132, Failures: 0`; all four jobs green). |
+| Refactor | None yet: one private method `recordNewEntry`. Cycle 2 (cancellation, promotion) and cycle 3 (attendance) will show whether a shared recording method is needed. |
+| Note | Migration number: written as V6 in `d0b0f5e`; renamed to V7 on 19 Dec because V5 (EVR-28, PR #25) and V6 (EVR-30, PR #45) reached main first. The actor of a registration is the `studentId` of the request until EVR-36 takes it from the login. |
+
+## EVR-38 · SR-13: a cancellation records the caller, a promotion records SYSTEM and the cancellation as cause (cycle 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT` (`studentCancellingARegisteredEntryAddsOneRecordWithTheStudentAsActor`, `organizerCancellingAnEntryAddsOneRecordWithTheOrganizerAsActor`, `promotionAddsARecordWithActorSystemAndTheCancellationAsCause`; guard `cancellationByAnotherStudentAddsNoRecord`). Source: SR-13 (SRS v1.4), A22; AC of EVR-38 (cancellation: actor the caller, student or organizer; promotion: actor SYSTEM, cause "CANCELLATION by <actor id>"; rejected request: no record) |
+| Author(s) | Ege |
+| Red | `4385107`, tag `tdd/EVR-38-red-cancel`, [CI run 50518159784](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50518159784) (failure: `build-and-test` failed with `Tests run: 144, Failures: 3`; `image` and `deploy-test` skipped). The three new tests fail on behaviour: `Expected size: 1 but was: 0` (only the registration record exists). The guard and the four tests of cycle 1 pass at Red. |
+| Green | `543bcb7`: `cancel` saves one `StateChange` for the cancelled entry (previous state, CANCELLED, time from the clock, actor the caller, cause null) and, when a Waitlisted entry is promoted, one for it (WAITLISTED to REGISTERED, same time, actor `SYSTEM`, cause `CANCELLATION by <actor id>`), in the same transaction. FORBIDDEN and the other checks throw before it. [CI run 50518562773](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50518562773) (success: `Tests run: 144, Failures: 0`; all four jobs green). |
+| Refactor | `e9c8bb3`: `recordNewEntry` now calls the new `recordChange`, so one method saves every record; full suite green locally (144 integration tests). |
+| Note | The test calls the service with an `Actor`, so it does not change when EVR-36 takes the actor from the login (only the controller changes). Until EVR-36 the API takes `actorId` from the request. Cycle 3 adds attendance (actor the Organizer). |
+
+## EVR-38 · SR-13: marking attendance records the marking Organizer as actor (cycle 3)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT` (`markingAttendedAddsOneRecordWithTheMarkingOrganizerAsActor`, `markingNoShowAddsOneRecordWithTheMarkingOrganizerAsActor`; guard `markingAttendanceBeforeTheStartAddsNoRecord`). Source: SR-13 (SRS v1.4), SR-10, CL-4 (any Organizer may mark); AC of EVR-38, update of 18 Dec (attendance: REGISTERED to ATTENDED or NO_SHOW, actor the Organizer, cause empty) |
+| Author(s) | Ege |
+| Red | `012ce2b`, tag `tdd/EVR-38-red-attendance`, [CI run 50520149729](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50520149729) (failure: `build-and-test` failed with `Tests run: 147, Failures: 2`; `image` and `deploy-test` skipped). A compile-only skeleton came first (`a3b8ffc`: `markAttendance(registrationId, result, actor)` calls the existing two-argument method and records nothing), so both tests fail on behaviour: `Expected size: 1 but was: 0`. The guard passes at Red. ORG-02 marks in the first test: it is not the organizer of the event, so the test shows that the actor is the Organizer who marks. |
+| Green | `98e230a`: the three-argument `markAttendance` marks through the existing method and then saves one `StateChange` (REGISTERED, the result, time from the clock, actor the marking Organizer, cause null) in the same transaction. The previous state is always REGISTERED, because SR-11 lets only a Registered entry reach ATTENDED or NO_SHOW; a rejected marking throws before the record. [CI run 50520733286](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50520733286) (success: `Tests run: 147, Failures: 0`; all four jobs green). |
+| Refactor | None yet: the two-argument method stays for the attendance endpoint and for `AttendanceIT` (EVR-51). It is removed when the endpoint takes the actor from the login; the endpoint then calls the three-argument method. |
+| Note | Until that switch an attendance marked through the API is not recorded; the switch is part of EVR-38 and comes before review (way of reading the login to be agreed with Gökçe for EVR-36). |
+
+## EVR-38 · SR-13: a rolled-back state change leaves no record (guard, no Red)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeRollbackIT` (`rolledBackRegistrationLeavesNoRecord`, `rolledBackCancellationWithPromotionLeavesNoRecord`, `rolledBackAttendanceMarkingLeavesNoRecord`). Source: SR-13, AC of EVR-38 "the record is written in the same transaction: if the state change is rolled back, no record remains" |
+| Author(s) | Ege |
+| Red | None: cycles 1-3 already save the record in the transaction of the change, so the three tests passed when written (`e444dee`). This is a guard, not a TDD cycle. To check that it can fail, the save of a record for an existing entry was moved into its own transaction (`REQUIRES_NEW`) locally and not committed: `rolledBackCancellationWithPromotionLeavesNoRecord` and `rolledBackAttendanceMarkingLeavesNoRecord` failed on the record count (`expected: 2L`, `expected: 1L`). For a new entry the foreign key already rejects a record written outside the transaction of the entry. |
+| Green | No production change. Full suite green locally (150 integration tests). |
+| Refactor | None. |
+| Note | The class has no class-level `@Transactional`: the setup is committed, the operation runs in a transaction marked rollback-only, and the counts are read after it ended. It removes its own rows (state-change records first, foreign key). |
+
+
+## EVR-38 · SR-13: attendance marked through the API records the logged-in Organizer (cycle 4)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT.attendanceMarkedThroughTheApiRecordsTheLoggedInOrganizerAsActor`; `AttendanceIT` (EVR-51) changed in Refactor. Source: SR-13; ADR-003 decision point 2 (the actor comes from the login); test asked by Gökçe on PR #46 (19 Dec) |
+| Author(s) | Ege |
+| Red | `48557f5`, tag `tdd/EVR-38-red-api-actor`, [CI run 50532679246](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50532679246) (failure: `build-and-test` failed with `Tests run: 151, Failures: 1`; `image` and `deploy-test` skipped). ORG-02 logs in and marks ATTENDED over HTTP; the request answers 200 but no record is added (`Expected size: 1 but was: 0`), because the endpoint still called the two-argument method. |
+| Green | `353409e`: `CurrentActor.from(Authentication)` in the api package (login name as id, role from the `ROLE_` authority; agreed with Gökçe, so the domain does not depend on Spring Security, ADR-003 point 3), and the attendance endpoint takes `Authentication` and calls the three-argument method. [CI run 50533044285](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50533044285) (success: `Tests run: 151, Failures: 0`; all four jobs green). |
+| Refactor | `f6af79a`: the two-argument `markAttendance` is removed; the remaining method checks, marks and records. `AttendanceIT` (Gökçe, EVR-51) passes an Organizer to the service in 10 calls; no assertion changed. Full suite green locally (151 integration tests). |
+| Note | EVR-36 uses the same `CurrentActor` for cancel and register (Gökçe updates the scope of EVR-36). |
+
+## EVR-38 · SR-13: an accepted id of up to 64 characters is stored whole as the actor (review fix, cycle 5)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT.registrationWithASixtyFourCharacterIdRecordsTheWholeIdAsActor`. Source: SR-13; review of PR #46 by Melisa (20 Dec, point 1): `actor_id` was VARCHAR(50) while `student_id` and `organizer_id` are VARCHAR(64) in V1 |
+| Author(s) | Ege |
+| Red | `fbd2367`, tag `tdd/EVR-38-red-actor-length`, [CI run 50665013345](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50665013345) (failure: `build-and-test` failed with `Tests run: 158, Failures: 0, Errors: 1`; `image` and `deploy-test` skipped). A registration with a 64-character id is accepted, but the insert of its record fails: `value too long for type character varying(50)`. Through the API the caller would get a 500. |
+| Green | `80c9c0d`: `actor_id` is VARCHAR(64) in V7 (V7 is not on main yet, so the file is changed, not a new migration). StateChangeLogIT green locally (13 tests). |
+| Refactor | None. |
+
+## EVR-38 · SR-13: cancelling a Waitlisted entry adds one record and no promotion record (guard, no Red)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-38, `StateChangeLogIT.cancellingAWaitlistedEntryAddsOneRecordAndNoPromotionRecord`. Source: SR-13, SR-8; review of PR #46 by Melisa (20 Dec, point 2) |
+| Author(s) | Ege |
+| Red | None: cycle 2 already records WAITLISTED to CANCELLED with the caller as actor and promotes only when a Registered entry is cancelled, so the test passed when written. This is a guard, not a TDD cycle. To check that it can fail, `freesAPlace` was set to `true` locally and not committed: the test failed (with an error, because the promotion of another waiting entry ran). |
+| Green | No production change. StateChangeLogIT green locally (14 tests). |
+| Refactor | None. |
+
+## EVR-30 · SR-17: an Organizer opens the extra places of an event (cycle 1)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `OpenExtraPlacesIT` (`organizerOpensTheExtraPlacesOfOneEvent`, `organizerOfAnotherEventCanOpenTheExtraPlaces`, `openingAlreadyOpenedExtraPlacesIsRejectedAndChangesNothing`, `openingAnEventWithoutExtraQuotaIsRejectedAndChangesNothing`; guards `studentIsForbiddenAndNothingChanges`, `openingAnUnknownEventIsNotFoundAndNothingChanges`). Source: SR-17, client meeting #2 (13 Dec, G6); Requirements Lead decisions of 17 Dec on EVR-30 (an opening that cannot change anything is rejected) |
+| Author(s) | Melisa |
+| Red | `b60a13b`, tag `tdd/EVR-30-red`, [CI run 50297297987](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50297297987) (failure). `Tests run: 136, Failures: 4` (integration tests): the two opening tests fail with `JSON path "$.extraPlacesOpened" expected:<true> but was:<false>`, the two rejection tests with `Status expected:<409> but was:<200>`. The commit added a skeleton (endpoint, role table row, response field and a service method that returns the event unchanged), so the code compiled; the two guards and all earlier tests passed. It was not a compile or environment error: nothing was opened or checked yet. |
+| Green | `5cd8a9b`: `EventService.openExtraPlaces` reads the event with the lock of ADR-002 (`findByIdForUpdate`), rejects an extra quota of 0 (`NO_EXTRA_CAPACITY`) and extra places that are already opened (`EXTRA_PLACES_ALREADY_OPEN`), both 409, and then sets `Event.extraPlacesOpened`. [CI run 50298239504](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50298239504) (success, all four jobs): 136 integration tests and 3 unit tests, 0 failures. |
+| Refactor | No separate step: the only duplication, the "Event not found" error, was moved to one method in the Green commit. |
+| Note | The field and migration V6 come from PR #45. Two simultaneous openings are not tested; the lock is expected to let only the first one pass. Filling the free extra places from the waiting list, R3 and C1-C6 follow in later cycles, so SR-17 is not complete with this cycle. |
+
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
 | Field | Content |
