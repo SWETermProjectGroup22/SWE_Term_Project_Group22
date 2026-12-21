@@ -74,8 +74,8 @@ public class RegistrationService {
             long inExtraPlaces = registrations.countByEventIdAndStatusAndPlace(
                     eventId, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
             if (inExtraPlaces < event.getExtraCapacity()) {
-                return registrations.save(new Registration(eventId, studentId,
-                        RegistrationStatus.REGISTERED, PlaceType.EXTRA, now));
+                return recordNewEntry(registrations.save(new Registration(eventId, studentId,
+                        RegistrationStatus.REGISTERED, PlaceType.EXTRA, now)), studentId);
             }
         }
         // SR-6: a request for a full event is waitlisted. R4: an unmarked student does not take an extra

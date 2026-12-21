@@ -1,5 +1,6 @@
 package com.grup22.eventreg;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
@@ -33,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class RegisterInOpenedExtraPlacesIT {
 
+    private static final Actor ORGANIZER = new Actor("ORG-01", Actor.Role.ORGANIZER);
     private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
     private static final int CAPACITY = 2;
     private static final int EXTRA_CAPACITY = 2;
@@ -65,7 +67,7 @@ class RegisterInOpenedExtraPlacesIT {
     @Test
     void unmarkedRequestTakesAFreeExtraPlaceAfterOpening() {
         fillMainPlaces();
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         UUID entry = registrationService.register(eventId, "S-0101").getId();
 
@@ -78,7 +80,7 @@ class RegisterInOpenedExtraPlacesIT {
     @Test
     void requestAfterTheLastExtraPlaceIsWaitlisted() {
         fillMainPlaces();
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         registrationService.register(eventId, "S-0101");
         UUID last = registrationService.register(eventId, "S-0102").getId();
@@ -106,7 +108,7 @@ class RegisterInOpenedExtraPlacesIT {
     @Test
     void freeMainPlaceIsTakenBeforeAnOpenedExtraPlace() {
         registrationService.register(eventId, "S-0001");
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         UUID lastMain = registrationService.register(eventId, "S-0002").getId();
 
