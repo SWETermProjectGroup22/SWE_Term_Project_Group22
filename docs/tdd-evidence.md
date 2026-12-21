@@ -352,3 +352,15 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `8db0569`, `listForEvent` uses `findByEventIdInListOrder`: entries that are not Waitlisted in request-time order, then the Waitlisted entries by `role_holder DESC, requested_at, request_seq` (the order of SR-6 and SR-8). Local full suite with Docker before the commit: 148 integration tests and 3 unit tests, 0 failures. [CI run 50688049098](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50688049098) (`build-and-test` success). |
 | Refactor | None: one query with the `ORDER BY` of the existing waiting-list queries. |
 | Replaced tests | None: no test checked the order of the list; the tests that read it filter by status or student, and all pass without a change. |
+
+## EVR-28 · SR-16 (CR-1): a marked Waitlisted entry takes a free extra place (cycle 2 of 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-28, `MarkRoleHolderIT` (AC1 `aMarkedWaitlistedEntryTakesAFreeExtraPlace`; AC2 `aMarkedWaitlistedEntryStaysWaitlistedWhenTheExtraPlacesAreTaken`; guards `aMarkedWaitlistedEntryStaysWaitlistedWithoutExtraQuota`, `aMarkedRegisteredEntryKeepsItsMainPlaceWhenAnExtraPlaceIsFree`, `aMarkedCancelledEntryTakesNoExtraPlace`) and `MarkRoleHolderConcurrencyIT` (`tenMarkingsAtTheSameTimeFillExactlyTheThreeExtraPlaces`). Source: SR-16, CR-1 (client meeting #2, 13 Dec, G3 to G6), decision table rule R2, ADR-005 point 3; event lock: EVR-44, OP-2 (17 Dec) |
+| Author(s) | Egehan |
+| Red | `0526f77`, tag `tdd/EVR-28-red-extra-place`, [CI run 50503256053](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50503256053) (failure). `Tests run: 140, Failures: 3, Errors: 0` (integration tests): `expected: REGISTERED but was: WAITLISTED` (AC1), `expected: 1L but was: 0L` (AC2, no extra place was taken) and `expected: 3L but was: 0L` (concurrent markings). The three guards and all other tests passed, so it was not a compile or environment error. |
+| Green | `a1d72cd`, `markRoleHolder` reads the event id, locks the event (`findByIdForUpdate`), loads and marks the entry, and promotes a Waitlisted entry to `EXTRA` if fewer extra places are taken than the extra quota. Local full suite with Docker before the commit: 140 integration tests and 3 unit tests, 0 failures. [CI run 50503540512](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50503540512) (success). |
+| Refactor | None: `cancel`, `markAttendance` and `markRoleHolder` now repeat the same lock step. It is left as it is, because PR #48 changes `cancel` in the same class. |
+| Replaced tests | None: the tests of cycle 1 use an event with extra quota 0 and pass without a change. |
+| Note | Check of the concurrency test: with the lock removed (local change, not committed), all 10 entries got an extra place and the test failed (`expected: 3L but was: 10L`). The rules for a freed extra place (C3 to C5) are part of EVR-30. |
