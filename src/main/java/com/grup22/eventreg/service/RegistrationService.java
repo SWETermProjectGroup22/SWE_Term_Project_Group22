@@ -231,7 +231,8 @@ public class RegistrationService {
 
     /**
      * SR-6: position of a Waitlisted entry on its event's waiting list (1 = next in line).
-     * Computed from (requested_at, request_seq), not stored (decision of 13 Dec on EVR-22), so the
+     * Computed from (role_holder, requested_at, request_seq), not stored (decision of 13 Dec on EVR-22;
+     * role-holders first since CR-1, EVR-29), so the
      * entries behind a cancelled or promoted one move up without renumbering (A10).
      */
     @Transactional(readOnly = true)
@@ -242,6 +243,6 @@ public class RegistrationService {
     @Transactional(readOnly = true)
     public List<Registration> listForEvent(UUID eventId) {
         eventService.getEvent(eventId);
-        return registrations.findByEventIdOrderByRequestedAtAsc(eventId);
+        return registrations.findByEventIdInListOrder(eventId);
     }
 }
