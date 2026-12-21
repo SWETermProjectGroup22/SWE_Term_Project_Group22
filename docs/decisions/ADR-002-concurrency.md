@@ -145,7 +145,7 @@ the rule that matters most if a code path forgets the lock.
 - If SR-5 is reworded, it refers to the instant the request is received, as in Decision point 4.
 - Decision point 5 is not fully implemented yet: on `main`, `cancel` still reads the clock for the
   SR-9 limit after the lock. The change is planned with EVR-48. The time of the SR-13 records is
-  read after the lock in PR #46 (EVR-38).
+  read after the lock; this is on `main` (PR #46, EVR-38).
 - CR-1 (role-holder priority) changes *which* Waitlisted entry is promoted, not *how* it is
   protected; it uses the same lock. The two CR-1 operations that move entries into extra places,
   marking a role-holder (SR-16) and opening the extra places (SR-17), also lock the event row
