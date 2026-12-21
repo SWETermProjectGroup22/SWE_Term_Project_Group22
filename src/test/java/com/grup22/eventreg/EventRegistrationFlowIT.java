@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -44,6 +45,7 @@ class EventRegistrationFlowIT {
     @Autowired EventRepository events;
     @Autowired RegistrationRepository registrations;
     @Autowired TestClock clock;
+    @Autowired JdbcTemplate jdbc;
 
     private String eventId;
 
@@ -66,6 +68,8 @@ class EventRegistrationFlowIT {
             return; // creating the event failed; do not hide that error with another one
         }
         UUID id = UUID.fromString(eventId);
+        // SR-13 (EVR-38): the state-change records reference the entries, so they are removed first.
+        jdbc.update("DELETE FROM state_change WHERE registration_id IN (SELECT id FROM registration WHERE event_id = ?)", id);
         registrations.deleteAll(registrations.findByEventIdOrderByRequestedAtAsc(id));
         events.deleteById(id);
     }
