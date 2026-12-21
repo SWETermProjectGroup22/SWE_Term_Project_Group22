@@ -123,14 +123,13 @@ public class RegistrationService {
         return new DomainException("NOT_FOUND", "Registration not found: " + registrationId);
     }
 
-    /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
+    /** SR-7 as changed by CR-2 (EVR-48): only the owning student or an Organizer (any Organizer, not only the event's) can cancel a registration. */
     private void checkCancelAuthority(Registration registration, Event event, Actor actor) {
         boolean owner = actor.id().equals(registration.getStudentId());
-        boolean organizerOfEvent = actor.role() == Actor.Role.ORGANIZER
-                && actor.id().equals(event.getOrganizerId());
-        if (!owner && !organizerOfEvent) {
+        boolean organizer = actor.role() == Actor.Role.ORGANIZER;
+        if (!owner && !organizer) {
             throw new DomainException("FORBIDDEN",
-                    "Only the owning student or an organizer of the event can cancel registration "
+                    "Only the owning student or an Organizer can cancel registration "
                             + registration.getId());
         }
     }
