@@ -4,7 +4,7 @@
 (Yaren, Melisa, Egehan, Gökçe, Ege) at Flow Review #1 on 13 Dec 2026, section 14 of the Confluence
 page "2026-12-13 Flow Review #1".
 
-**Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-5, SR-6, SR-8, SR-11, NFR-1, NFR-2; A5, A8, A9.
+**Jira:** EVR-17. **Related requirements:** SR-3, SR-4, SR-5, SR-6, SR-8, SR-9, SR-11, SR-13, NFR-1, NFR-2; A5, A8, A9.
 
 ## Context
 
@@ -109,6 +109,12 @@ that read an old version fails at commit and is retried.
    for the lock, and uses that one instant both for the deadline check and as `requested_at`. Time
    spent waiting for the lock therefore does not count against the student: a request received
    before or exactly at the deadline (A8) is not rejected because another request held the lock.
+5. **The instants used by `cancel` (SR-9, SR-13), added 20 Dec.** `cancel` reads the clock **before**
+   it waits for the lock and uses that instant for the SR-9 limit, so time spent waiting for the lock
+   does not count against the caller (same reason as point 4). The time of the SR-13 records of a
+   cancellation and its promotion is read **after** the lock, so these records follow the order in
+   which the changes were made. Proposed by the Domain Lead, approved by the Requirements Lead
+   (Egehan).
 
 Reason: A keeps every rule in one place (the service), which the team already tests with TDD,
 and it protects SR-4, SR-6 and SR-8 with one mechanism. B alone cannot cover promotion, and C adds
@@ -137,6 +143,9 @@ the rule that matters most if a code path forgets the lock.
   requests for one event, the case the lock serialises) are agreed with the NFR-2 owner (Gökçe)
   before the measurement, so the revisit rule can actually be checked.
 - If SR-5 is reworded, it refers to the instant the request is received, as in Decision point 4.
+- Decision point 5 is not fully implemented yet: on `main`, `cancel` still reads the clock for the
+  SR-9 limit after the lock. The change is planned with EVR-48. The time of the SR-13 records is
+  read after the lock; this is on `main` (PR #46, EVR-38).
 - CR-1 (role-holder priority) changes *which* Waitlisted entry is promoted, not *how* it is
   protected; it uses the same lock. The two CR-1 operations that move entries into extra places,
   marking a role-holder (SR-16) and opening the extra places (SR-17), also lock the event row
