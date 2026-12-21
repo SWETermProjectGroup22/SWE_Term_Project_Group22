@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,13 +45,13 @@ public class EventController {
     }
 
     public record EventResponse(UUID id, String title, int capacity, int extraCapacity,
-                                Instant registrationDeadline, Instant startTime, Instant endTime,
-                                String organizerId) {
+                                boolean extraPlacesOpened, Instant registrationDeadline,
+                                Instant startTime, Instant endTime, String organizerId) {
 
         static EventResponse from(Event event) {
             return new EventResponse(event.getId(), event.getTitle(), event.getCapacity(),
-                    event.getExtraCapacity(), event.getRegistrationDeadline(), event.getStartTime(),
-                    event.getEndTime(), event.getOrganizerId());
+                    event.getExtraCapacity(), event.isExtraPlacesOpened(), event.getRegistrationDeadline(),
+                    event.getStartTime(), event.getEndTime(), event.getOrganizerId());
         }
     }
 
@@ -66,6 +67,15 @@ public class EventController {
     @GetMapping("/{eventId}")
     public EventResponse get(@PathVariable UUID eventId) {
         return EventResponse.from(eventService.getEvent(eventId));
+    }
+
+    /**
+     * SR-17 (EVR-30): Organizer only, see the role table in SecurityConfig. SR-13: the Organizer who is
+     * logged in is named in the cause of the promotions (ADR-003 decision point 2).
+     */
+    @PostMapping("/{eventId}/extra-places/open")
+    public EventResponse openExtraPlaces(@PathVariable UUID eventId, Authentication authentication) {
+        return EventResponse.from(eventService.openExtraPlaces(eventId, CurrentActor.from(authentication)));
     }
 
     /** SR-12 (EVR-50): Organizer only, see the role table in SecurityConfig. */
