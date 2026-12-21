@@ -308,6 +308,18 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | None in this cycle: the order comes from `findEarliestWaitlisted`, which `cancel` already uses. The count of used extra places is now in `register` and here (and in PR #49); the duplication can be removed when all are on `main`. |
 | Note | A request that arrives at the same time as the opening is not tested. The state-change records of these promotions (SR-13) follow after PR #46, role-holders first after PR #38, and C3-C5 in a later cycle. |
 
+## EVR-30 · SR-8, SR-17 (C5): a freed extra place stays free while the extra places are not opened (cycle 4)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `CancelByPlaceTypeIT` (C5 `freedExtraPlaceStaysFreeWhenTheExtraPlacesAreNotOpened`; C5 then R2 `extraPlaceThatStayedFreeGoesToAnEntryMarkedAfterwards`; guards C2 `freedMainPlaceGoesToTheFirstWaitingEntryWithoutAnOpening`, C3 `freedExtraPlaceGoesToTheWaitingRoleHolderWithoutAnOpening`, C4 `freedExtraPlaceGoesToTheFirstWaitingEntryAfterTheOpening`, C6 `freedExtraPlaceStaysFreeWhenNobodyIsWaiting`). Source: Decision Table - Place assignment (CR-1), section 2; client meeting #2 (13 Dec, G3 to G6) |
+| Author(s) | Melisa |
+| Red | `4f0c3c5`, tag `tdd/EVR-30-red-c5`, [CI run 50757356720](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50757356720) (failure). `Tests run: 176, Failures: 2, Errors: 0` (integration tests): C5 fails with `expected: WAITLISTED but was: REGISTERED`, because `cancel` gave the freed extra place to an unmarked entry; the second test fails with `expected: REGISTERED but was: WAITLISTED`, because the place was then no longer free for the role-holder. The four guards and all other tests passed. |
+| Green | `f60b755`: in `RegistrationService.cancel`, the first waiting entry takes the freed place only if it is a main place, the entry is a role-holder or the extra places are opened. [CI run 50758878861](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50758878861) (success, all four jobs): 176 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None: one condition in its own method. |
+| Replaced tests | None. |
+| Note | C2, C3, C4 and C6 are guards, not TDD cycles: they passed at Red. C1 is covered by `RoleHolderWaitingOrderIT` (EVR-29). The rule looks only at the first waiting entry, so it needs the role-holders-first order of PR #38. The state-change records of these promotions (SR-13) follow after PR #46. |
+
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
 | Field | Content |
