@@ -148,7 +148,7 @@ to UP within 120 s, three times. The times, the runner image and the Docker vers
 are in the job summary; the official result is the run on `main`. The image build
 still starts from nothing in every run; only the Maven download in it is tried up to
 3 times (EVR-66), so one short network error at Maven Central does not fail the job.
-A retry adds 10-30 s to that run's time and shows in the log as
+A retry adds at least 10-30 s to that run's time and shows in the log as
 `EVR-66: Maven download failed (attempt n of 3)`. To try it on your
 own machine (it keeps your Docker cache, so the times are "warm"):
 
