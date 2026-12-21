@@ -12,6 +12,21 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     List<Registration> findByEventIdOrderByRequestedAtAsc(UUID eventId);
 
+    /**
+     * The event's registration list (EVR-29, AC1 and AC2 on the list): entries that are not Waitlisted in
+     * request-time order, then the Waitlisted entries in waiting-list order, role-holders first, then
+     * requested_at, then request_seq (the same order as SR-6 and SR-8).
+     */
+    @Query(value = """
+            SELECT *
+            FROM registration
+            WHERE event_id = :eventId
+            ORDER BY (status = 'WAITLISTED'),
+                     CASE WHEN status = 'WAITLISTED' THEN role_holder END DESC,
+                     requested_at, request_seq
+            """, nativeQuery = true)
+    List<Registration> findByEventIdInListOrder(@Param("eventId") UUID eventId);
+
     /** Any entry, including CANCELLED: a cancelled student may not register again (SR-3, decision 9 Dec). */
     boolean existsByEventIdAndStudentId(UUID eventId, String studentId);
 
@@ -42,7 +57,7 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     /**
      * SR-6: Waitlisted entries of the same event that are ahead of the given entry, + 1.
-     * Order: requested_at, then request_seq (handling order, A9).
+     * Order: role-holders first (CR-1, EVR-29), then requested_at, then request_seq (handling order, A9).
      */
     @Query(value = """
             SELECT COUNT(ahead.id) + 1
@@ -50,8 +65,10 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
             LEFT JOIN registration ahead
                    ON ahead.event_id = me.event_id
                   AND ahead.status = 'WAITLISTED'
-                  AND (ahead.requested_at < me.requested_at
-                       OR (ahead.requested_at = me.requested_at AND ahead.request_seq < me.request_seq))
+                  AND ((ahead.role_holder AND NOT me.role_holder)
+                       OR (ahead.role_holder = me.role_holder
+                           AND (ahead.requested_at < me.requested_at
+                                OR (ahead.requested_at = me.requested_at AND ahead.request_seq < me.request_seq))))
             WHERE me.id = :registrationId
             """, nativeQuery = true)
     int waitingListPosition(@Param("registrationId") UUID registrationId);
@@ -64,15 +81,15 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
     Optional<UUID> findEventIdById(@Param("registrationId") UUID registrationId);
 
     /**
-     * SR-8: the earliest Waitlisted entry of the event, in waiting-list order
-     * (requested_at, then request_seq; the same order as SR-6).
+     * SR-8: the first Waitlisted entry of the event, in waiting-list order: role-holders first (CR-1, EVR-29),
+     * then requested_at, then request_seq (the same order as SR-6).
      */
     @Query(value = """
             SELECT *
             FROM registration
             WHERE event_id = :eventId
               AND status = 'WAITLISTED'
-            ORDER BY requested_at, request_seq
+            ORDER BY role_holder DESC, requested_at, request_seq
             LIMIT 1
             """, nativeQuery = true)
     Optional<Registration> findEarliestWaitlisted(@Param("eventId") UUID eventId);
