@@ -57,6 +57,29 @@ public class EventService {
     @Transactional(readOnly = true)
     public Event getEvent(UUID eventId) {
         return events.findById(eventId)
-                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
+                .orElseThrow(() -> eventNotFound(eventId));
+    }
+
+    /**
+     * SR-17 (EVR-30): opens the extra places of an event. An opening that cannot change anything is
+     * rejected (Requirements Lead, 17 Dec). The event is read with the lock of ADR-002, so of two
+     * simultaneous openings only the first one is accepted.
+     */
+    public Event openExtraPlaces(UUID eventId) {
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> eventNotFound(eventId));
+        if (event.getExtraCapacity() == 0) {
+            throw new DomainException("NO_EXTRA_CAPACITY", "Event has no extra places: " + eventId);
+        }
+        if (event.isExtraPlacesOpened()) {
+            throw new DomainException("EXTRA_PLACES_ALREADY_OPEN",
+                    "Extra places are already opened: " + eventId);
+        }
+        event.openExtraPlaces();
+        return event;
+    }
+
+    private static DomainException eventNotFound(UUID eventId) {
+        return new DomainException("NOT_FOUND", "Event not found: " + eventId);
     }
 }

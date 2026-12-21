@@ -58,6 +58,11 @@ public class Event {
         this.organizerId = organizerId;
     }
 
+    /** SR-17: one-way, there is no closing (H5). The checks are in EventService. */
+    public void openExtraPlaces() {
+        this.extraPlacesOpened = true;
+    }
+
     public UUID getId() { return id; }
     public String getTitle() { return title; }
     public int getCapacity() { return capacity; }
