@@ -318,3 +318,37 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `ad48571`, `checkCancellationTimeLimit(registration, event, actor)` first chooses the limit (the event start for an Organizer or a Waitlisted entry, otherwise 3 hours before the start) and then compares the time with it. The error message now states the limit that applied; the code `CANCELLATION_CLOSED` is unchanged. [CI run 50361877011](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50361877011) (success); local full suite 3 unit and 133 integration tests, 0 failures. |
 | Refactor | None: the change is in one private method and repeats no code. |
 | Note | Requirement change through tests: `organizerCancellationAfterTheLimitIsRejected` (EVR-23, old A20) was replaced by `organizerCancellationInTheLastThreeHoursIsAcceptedAndPromotesTheWaitlistedEntry`. Interim assumptions until the client answers: A25 (an Organizer cannot cancel after the start; the two Organizer tests after the start) and A26 (a Student can cancel a Waitlisted entry in the last 3 hours; AC4). If an answer differs, only these tests and the rule behind them change. The order SR-7, SR-11, SR-9 is unchanged (AC5). Update 19 Dec: the client confirmed A25 and A26 on 18 Dec, so these tests stay as they are. Review of PR #48: `organizerCancellingTheirOwnEntryInTheLastThreeHoursIsAcceptedAndPromotesTheWaitlistedEntry` was added after Green as a guard for an organizer's own entry (A19; Requirements Lead, 19 Dec: the event start is the limit there too). It passed at once, with no production change, so it is not a separate TDD cycle. |
+
+## EVR-29 · SR-6 changed by CR-1: role-holders first on the waiting list (cycle 1 of 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-29, `RoleHolderWaitingOrderIT` (`aMarkedLaterEntryIsListedBeforeAnUnmarkedEarlierEntry`, `twoMarkedEntriesKeepRequestTimeOrderBetweenThem`). Source: CR-1 (client meeting #2, 13 Dec, G5), EVR-29 AC1 and AC2. Original criterion (EVR-22): Waitlisted entries in request-time order. Approved change: role-holders first, each group in request-time order. Cycle 2 (promotion takes the same order, `findEarliestWaitlisted`) follows when EVR-49 is on main |
+| Author(s) | Egehan |
+| Red | `b3ced38`, tag `tdd/EVR-29-red`, [CI run 50001995331, attempt 3](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50001995331/attempts/3) (failure). `RoleHolderWaitingOrderIT`: `Tests run: 2, Failures: 2, Errors: 0`, both `expected: 1 but was: 2`: the marked entry was second because `waitingListPosition` ordered by request time only. All other tests passed, so the failures show missing behaviour, not a compile or environment error. Attempts 1 and 2 stopped before the build: the Maven wrapper could not download Maven from repo.maven.apache.org. |
+| Green | `fc16a1a`, `waitingListPosition` counts an entry as ahead if it is marked and the given entry is not, or if both have the same mark and it was requested earlier (then `request_seq`, A9). [CI run 50004203471](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50004203471) (success), `Tests run: 91, Failures: 0` (integration) and `Tests run: 3, Failures: 0` (unit). |
+| Refactor | None: the change is one condition in the existing query, and splitting it would not make it clearer. |
+| Replaced tests | None: the three order tests of `WaitingListIT` (EVR-22) have no marked entries, and between unmarked entries the order is unchanged; all five tests of `WaitingListIT` pass without a change. |
+
+## EVR-29 · SR-8 changed by CR-1: a promotion takes role-holders first (cycle 2 of 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-29, `RoleHolderWaitingOrderIT` (`cancellationPromotesAMarkedLaterEntryBeforeAnUnmarkedEarlierEntry`, `cancellationPromotesTheEarlierRequestedOfTwoMarkedEntries`). Source: CR-1 (client meeting #2, 13 Dec, G5), decision table rule C1. The promotion after a cancellation takes the same order as the waiting list of cycle 1 |
+| Author(s) | Egehan |
+| Red | `a5a2cd1`, tag `tdd/EVR-29-red-promotion`, [CI run 50501438434](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50501438434) (failure). `Tests run: 138, Failures: 2, Errors: 0` (integration tests), both `expected: REGISTERED but was: WAITLISTED`: the marked entry was not promoted, because `findEarliestWaitlisted` ordered by request time only. All other tests passed, so it was not a compile or environment error. |
+| Green | `4c8ba48`, `findEarliestWaitlisted` orders by `role_holder DESC, requested_at, request_seq`. Local full suite with Docker before the commit: 138 integration tests and 3 unit tests, 0 failures. [CI run 50501924859](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50501924859) (success). |
+| Refactor | None: one column in the existing `ORDER BY`. |
+| Replaced tests | None: the tests of `PromotionIT` (EVR-49) have no marked entries, and between unmarked entries the order is unchanged; all nine pass without a change. |
+| Note | Only main places are freed until EVR-28 cycle 2 and EVR-30 fill extra places. The rules for a freed extra place (C3 to C5) are part of EVR-30. |
+
+## EVR-29 · SR-6 changed by CR-1: the registration list shows role-holders first (cycle 3, after the review of PR #38)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-29, `RoleHolderWaitingOrderIT` (`theRegistrationListShowsAMarkedLaterEntryBeforeAnUnmarkedEarlierEntry`, `theRegistrationListKeepsRequestTimeOrderBetweenTwoMarkedEntries`). Source: EVR-29 AC1 ("listed marked first") and AC2. The review of PR #38 (point 1) found that the position was right but `GET /api/events/{eventId}/registrations` still listed the entries in request-time order |
+| Author(s) | Egehan |
+| Red | `649422b`, tag `tdd/EVR-29-red-list`, [CI run 50687866483](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50687866483) (failure). `Tests run: 148, Failures: 2, Errors: 0` (integration tests), both `containsExactly` with the two entries swapped: the Waitlisted entries came in request-time order, because `listForEvent` used `findByEventIdOrderByRequestedAtAsc`. All other tests passed, so it was not a compile or environment error. |
+| Green | `8db0569`, `listForEvent` uses `findByEventIdInListOrder`: entries that are not Waitlisted in request-time order, then the Waitlisted entries by `role_holder DESC, requested_at, request_seq` (the order of SR-6 and SR-8). Local full suite with Docker before the commit: 148 integration tests and 3 unit tests, 0 failures. [CI run 50688049098](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50688049098) (`build-and-test` success). |
+| Refactor | None: one query with the `ORDER BY` of the existing waiting-list queries. |
+| Replaced tests | None: no test checked the order of the list; the tests that read it filter by status or student, and all pass without a change. |
