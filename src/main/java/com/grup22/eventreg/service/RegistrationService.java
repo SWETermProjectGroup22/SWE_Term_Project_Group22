@@ -161,7 +161,12 @@ public class RegistrationService {
         Registration registration = findRegistration(registrationId);
         registration.markAsRoleHolder();
         if (registration.getStatus() == RegistrationStatus.WAITLISTED && hasFreeExtraPlace(event)) {
+            RegistrationStatus waiting = registration.getStatus();
             registration.promote(PlaceType.EXTRA);
+            // SR-13, A22: the system promotes; the cause names the marking and its Organizer. The time is
+            // read after the event lock (ADR-002 decision point 5).
+            recordChange(registration, waiting, Instant.now(clock), StateChange.SYSTEM,
+                    "ROLE_HOLDER_MARKED by " + actor.id());
         }
         return registration;
     }
