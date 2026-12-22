@@ -82,7 +82,8 @@ class UniqueEntryConstraintIT {
 
     @Test
     void secondEntryForAStudentWhoseEntryWasCancelledIsAlsoRejected() {
-        // A5 (SR-3): no new registration after a cancellation; the constraint holds for any status.
+        // A5 (SR-3): no new registration after a cancellation. Rule kept after the client meeting of
+        // 13 Dec (G13, not contradicted), so no longer an open assumption. The constraint holds for any status.
         Registration stored = registrationService.register(eventId, "S-0001");
         registrationService.cancel(stored.getId(), new Actor("S-0001", Actor.Role.STUDENT));
 

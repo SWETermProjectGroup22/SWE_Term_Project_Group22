@@ -32,6 +32,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * the promotion fails, when the transaction is flushed at commit. StateChangeRollbackIT covers a
  * different case: a successful cancellation whose transaction is rolled back from outside.
  *
+ * Fault this test guards against: if the cancellation were committed before the promotion (for
+ * example without the shared transaction of RegistrationService), the entry would stay Cancelled
+ * although nobody was promoted, and the test would fail.
+ *
  * No class-level @Transactional: the cancellation has to commit (or fail at commit) in its own
  * transaction. The trigger and the class's rows are removed afterwards.
  */
@@ -93,7 +97,7 @@ class CancellationPromotionRollbackIT {
     // --- helpers -----------------------------------------------------------------------------------
 
     private void rejectPromotionsOfThisEvent() {
-        jdbc.execute("CREATE FUNCTION evr34_reject_promotion() RETURNS trigger AS $$ "
+        jdbc.execute("CREATE OR REPLACE FUNCTION evr34_reject_promotion() RETURNS trigger AS $$ "
                 + "BEGIN RAISE EXCEPTION '" + FAILURE + "'; END; $$ LANGUAGE plpgsql");
         jdbc.execute("CREATE TRIGGER evr34_reject_promotion BEFORE UPDATE ON registration FOR EACH ROW "
                 + "WHEN (OLD.event_id = '" + eventId + "'::uuid "
