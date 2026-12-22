@@ -143,9 +143,9 @@ the rule that matters most if a code path forgets the lock.
   requests for one event, the case the lock serialises) are agreed with the NFR-2 owner (Gökçe)
   before the measurement, so the revisit rule can actually be checked.
 - If SR-5 is reworded, it refers to the instant the request is received, as in Decision point 4.
-- Decision point 5 is not fully implemented yet: on `main`, `cancel` still reads the clock for the
-  SR-9 limit after the lock. The change is planned with EVR-48. The time of the SR-13 records is
-  read after the lock; this is on `main` (PR #46, EVR-38).
+- Decision point 5 is implemented on `main`: `cancel` reads the time for the SR-9 limit before the
+  lock (EVR-48, PR #55, merged 22 Dec, a28105a) and the time of the SR-13 records after the lock
+  (EVR-38, PR #46). `CancellationLockTimeLimitIT` checks both times.
 - CR-1 (role-holder priority) changes *which* Waitlisted entry is promoted, not *how* it is
   protected; it uses the same lock. The two CR-1 operations that move entries into extra places,
   marking a role-holder (SR-16) and opening the extra places (SR-17), also lock the event row
