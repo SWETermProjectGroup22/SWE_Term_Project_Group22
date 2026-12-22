@@ -275,6 +275,29 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | None: one dependency, one configuration class and one row in the role table. |
 | Note | AC4 checked by hand on 18 Dec on a local `docker compose up --build`: after Authorize as `S-0001`, a registration returned 201 REGISTERED and its cancellation 200 CANCELLED (the cancel still asks for `actorId` and `role` until EVR-36). |
 
+## EVR-28 · SR-16 (CR-1): a marked Waitlisted entry takes a free extra place (cycle 2 of 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-28, `MarkRoleHolderIT` (AC1 `aMarkedWaitlistedEntryTakesAFreeExtraPlace`; AC2 `aMarkedWaitlistedEntryStaysWaitlistedWhenTheExtraPlacesAreTaken`; guards `aMarkedWaitlistedEntryStaysWaitlistedWithoutExtraQuota`, `aMarkedRegisteredEntryKeepsItsMainPlaceWhenAnExtraPlaceIsFree`, `aMarkedCancelledEntryTakesNoExtraPlace`) and `MarkRoleHolderConcurrencyIT` (`tenMarkingsAtTheSameTimeFillExactlyTheThreeExtraPlaces`). Source: SR-16, CR-1 (client meeting #2, 13 Dec, G3 to G6), decision table rule R2, ADR-005 point 3; event lock: EVR-44, OP-2 (17 Dec) |
+| Author(s) | Egehan |
+| Red | `0526f77`, tag `tdd/EVR-28-red-extra-place`, [CI run 50503256053](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50503256053) (failure). `Tests run: 140, Failures: 3, Errors: 0` (integration tests): `expected: REGISTERED but was: WAITLISTED` (AC1), `expected: 1L but was: 0L` (AC2, no extra place was taken) and `expected: 3L but was: 0L` (concurrent markings). The three guards and all other tests passed, so it was not a compile or environment error. |
+| Green | `a1d72cd`, `markRoleHolder` reads the event id, locks the event (`findByIdForUpdate`), loads and marks the entry, and promotes a Waitlisted entry to `EXTRA` if fewer extra places are taken than the extra quota. Local full suite with Docker before the commit: 140 integration tests and 3 unit tests, 0 failures. [CI run 50503540512](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50503540512) (success). |
+| Refactor | None: `cancel`, `markAttendance` and `markRoleHolder` now repeat the same lock step. It is left as it is, because PR #48 changes `cancel` in the same class. |
+| Replaced tests | None: the tests of cycle 1 use an event with extra quota 0 and pass without a change. |
+| Note | Check of the concurrency test: with the lock removed (local change, not committed), all 10 entries got an extra place and the test failed (`expected: 3L but was: 10L`). The rules for a freed extra place (C3 to C5) are part of EVR-30. |
+
+## EVR-28 · SR-13 for SR-16 (A22): a promotion by role-holder marking is recorded with actor SYSTEM (cycle 3)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-28, `StateChangeOnRoleHolderMarkingIT` (`markingThatTakesAFreeExtraPlaceAddsOneSystemRecordWithTheMarkingAsCause`; guards `markingThatLeavesTheEntryWaitlistedAddsNoRecord`, `markingARegisteredEntryAddsNoRecord`). Source: SR-13 (SRS v1.38: "An automatic promotion is recorded with the actor SYSTEM and a cause that names the triggering operation and its actor (cancellation, role-holder marking SR-16, opening extra places SR-17)"), A22. Found when main (EVR-38, PR #46) was merged into this branch on 21 Dec: the promotion in `markRoleHolder` added no record. |
+| Author(s) | Egehan |
+| Red | `aaf7128`, tag `tdd/EVR-28-red-log`, [CI run 50814851706](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50814851706) (failure). `Tests run: 197, Failures: 1, Errors: 0` (integration tests): `Expected size: 1 but was: 0`. The assertion on the extra place passed, so the entry was promoted and only the record was missing. The two guards and all other tests passed, so it was not a compile or environment error. |
+| Green | `9278716`, `markRoleHolder` records WAITLISTED to REGISTERED with actor `SYSTEM` and cause `ROLE_HOLDER_MARKED by <organizer id>`, like the promotions after a cancellation and at the opening of the extra places; the time is read after the event lock (ADR-002 decision point 5). Local full suite with Docker before the commit: 197 integration tests, 0 failures. [CI run 50815623812](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50815623812) (attempt 1: all 197 tests passed but the step "HTML test reports" failed, because Maven could not download the site descriptor of `spring-boot-starter-parent`; attempt 2 of the failed job: success). |
+| Refactor | None: one call to the existing `recordChange`. |
+| Replaced tests | None. Merging main also changed `MarkRoleHolderConcurrencyIT`: its clean-up now removes the state-change records of its event first, as `RegistrationLockDeadlineIT` does since EVR-38 (commit `8cc0716`). |
+
 ## EVR-29 · SR-6 changed by CR-1: role-holders first on the waiting list (cycle 1 of 2)
 
 | Field | Content |
@@ -418,6 +441,18 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | None in this cycle: the order comes from `findEarliestWaitlisted`, which `cancel` already uses. The count of used extra places is now in `register` and here (and in PR #49); the duplication can be removed when all are on `main`. |
 | Note | A request that arrives at the same time as the opening is not tested. The state-change records of these promotions (SR-13) follow after PR #46, role-holders first after PR #38, and C3-C5 in a later cycle. |
 
+## EVR-30 · SR-8, SR-17 (C5): a freed extra place stays free while the extra places are not opened (cycle 4)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `CancelByPlaceTypeIT` (C5 `freedExtraPlaceStaysFreeWhenTheExtraPlacesAreNotOpened`; C5 then R2 `extraPlaceThatStayedFreeGoesToAnEntryMarkedAfterwards`; guards C2 `freedMainPlaceGoesToTheFirstWaitingEntryWithoutAnOpening`, C3 `freedExtraPlaceGoesToTheWaitingRoleHolderWithoutAnOpening`, C4 `freedExtraPlaceGoesToTheFirstWaitingEntryAfterTheOpening`, C6 `freedExtraPlaceStaysFreeWhenNobodyIsWaiting`). Source: Decision Table - Place assignment (CR-1), section 2; client meeting #2 (13 Dec, G3 to G6) |
+| Author(s) | Melisa |
+| Red | `4f0c3c5`, tag `tdd/EVR-30-red-c5`, [CI run 50757356720](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50757356720) (failure). `Tests run: 176, Failures: 2, Errors: 0` (integration tests): C5 fails with `expected: WAITLISTED but was: REGISTERED`, because `cancel` gave the freed extra place to an unmarked entry; the second test fails with `expected: REGISTERED but was: WAITLISTED`, because the place was then no longer free for the role-holder. The four guards and all other tests passed. |
+| Green | `f60b755`: in `RegistrationService.cancel`, the first waiting entry takes the freed place only if it is a main place, the entry is a role-holder or the extra places are opened. [CI run 50758878861](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50758878861) (success, all four jobs): 176 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None: one condition in its own method. |
+| Replaced tests | None. |
+| Note | C2, C3, C4 and C6 are guards, not TDD cycles: they passed at Red. C1 is covered by `RoleHolderWaitingOrderIT` (EVR-29). The rule looks only at the first waiting entry, so it needs the role-holders-first order of PR #38. The state-change records of these promotions (SR-13, PR #46) came in with the merge of main (`91795cc`); if the freed place stays free, nobody is promoted and there is no promotion record. |
+
 ## EVR-30 · SR-13 for SR-17: promotions at the opening and later requests in an extra place are recorded (cycle 5)
 
 | Field | Content |
@@ -428,6 +463,17 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `8a27db1`: `EventService.openExtraPlaces` takes the logged-in Organizer (ADR-003) and saves one record for each promotion, `WAITLISTED` to `REGISTERED`, with the actor `SYSTEM`, the cause `EXTRA_PLACES_OPENED by <organizer id>` and the time read after the event lock (ADR-002 decision point 5). The R3 branch of `register` uses `recordNewEntry` like every other new entry. The calls in `FillExtraPlacesOnOpeningIT` and `RegisterInOpenedExtraPlacesIT` have the new parameter; their assertions are unchanged. [CI run 50785509517](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50785509517) (success, all four jobs): 179 integration tests and 3 unit tests, 0 failures. |
 | Refactor | None in this cycle. |
 | Note | An opening without waiting entries is not recorded (known limitation, Requirements Lead, 19 Dec). Cycle 4 (freed extra places) is in PR #54. |
+
+## EVR-30 · SR-13, SR-17: a rolled-back opening of the extra places promotes nobody and leaves no record (guard, no Red)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `StateChangeRollbackIT.rolledBackOpeningOfTheExtraPlacesPromotesNobodyAndLeavesNoRecord`. Source: SR-13 (same transaction), SR-17; review of PR #51 by Ege (21 Dec) |
+| Author(s) | Melisa |
+| Red | None: the opening, the promotions and their records already run in one transaction (cycles 3 and 5), so the test passed when written (`2efbf5e`). This is a guard, not a TDD cycle. |
+| Green | No production change. [CI run 51053035660](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/51053035660) (success, all four jobs): 217 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None. |
+| Note | The event of the class now has an extra quota of 1 instead of 0; the other three tests are otherwise unchanged and pass. |
 
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
@@ -450,6 +496,39 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Refactor | `bbc7232`: `checkCancelAuthority(registration, actor)` no longer takes the event, which it stopped using in Green. `cancel` still locks the event (ADR-002) and passes it to the time check. Local full suite 3 unit and 145 integration tests, 0 failures; [CI run 50758826394](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50758826394) (success, all four jobs). |
 | Note | Requirement change through tests: `organizerOfAnotherEventIsRejected` (EVR-21) was replaced by `organizerOfAnotherEventCanCancel`. The first test run had 3 errors and 1 failure because the three acceptance tests called `cancel` directly; before the Red commit they were wrapped in `assertThatCode(...).doesNotThrowAnyException()`, so the rejection shows as an assertion failure. The tag `tdd/EVR-48-red` was first created on `06d8485` (main) by mistake and was moved to `88e5615` on 21 Dec, before the CI run; no other commit was changed. The local integration test count (145) is lower than in CI (151) because CI tests the branch merged with main, which then included PR #47 (EVR-30). |
 
+## EVR-48 · SR-9: a cancellation is received before it waits for the event lock (cycle 2)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-48, `CancellationLockTimeLimitIT` (`cancellationReceivedBeforeTheLimitIsNotClosedWhileItWaitsForTheLock`). Source: decision of the Requirements Lead on EVR-43 (20 Dec): `cancel` reads the time for the SR-9 limit before the event lock, as `register` does for SR-5 (ADR-002 Decision point 4). Same method as `RegistrationLockDeadlineIT`: the test holds the event lock, sends a Student's cancellation one minute before the 3-hour limit, checks in PostgreSQL that the request waits on a lock, moves the clock five minutes past the limit and releases the lock. |
+| Author(s) | Yaren |
+| Red | `573aa06`, tag `tdd/EVR-48-red-lock`, [CI run 50761562275](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50761562275) (failure: 152 integration tests, 1 failure, 0 errors). Local run: `Tests run: 1, Failures: 1, Errors: 0`, `Expecting code not to raise a throwable but caught ... DomainException: Cancellation is closed ... accepted until 2026-12-21T15:00:00Z`, thrown by `checkCancellationTimeLimit` called from `cancel`: the time was read after the request had waited for the lock, when the clock was already past the limit. The code compiled, the test confirmed that the request really waited on a lock, and the other tests passed, so it was not a compile or environment error. |
+| Green | `503cf96`, `cancel` reads `Instant.now(clock)` first, before it looks up and locks the event, and passes it to `checkCancellationTimeLimit(registration, event, actor, now)`. The limits and the order SR-7, SR-11, SR-9 are unchanged; the 15 tests of `CancellationTimeLimitIT` pass without a change. [CI run 50762190475](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50762190475) (`build-and-test` success: 152 integration tests, 0 failures); local full suite 3 unit and 146 integration tests, 0 failures. |
+| Refactor | `ef75240`: only the Javadoc of `checkCancellationTimeLimit`: A25 and A26 are "confirmed by the client on 18 Dec" instead of "interim until the client answers", and it states that `now` is the instant the request was received. No code change; local full suite 3 unit and 146 integration tests, 0 failures; [CI run 50762793420](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50762793420) (success). |
+| Note | Done in a separate PR (#55) after the CR-2 cycle (PR #53), so that CR-2 can be merged before the code freeze without waiting for this cycle. Replaced tests: none. The local integration test count (146) is lower than in CI (152) because CI tests the branch merged with main, which then included PR #47 (EVR-30, 6 tests). |
+
+## EVR-48 · SR-13 with SR-9: the cancellation record has the time after the lock, not the time received (guard, no Red)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-48, PR #55, `CancellationLockTimeLimitIT` (`cancellationReceivedBeforeTheLimitIsNotClosedWhileItWaitsForTheLock`, one assertion added). Source: ADR-002 decision point 5 and the domain lead's review of PR #55 (21 Dec): after main with PR #46 (EVR-38, SR-13) came in, `cancel` had two times named `now`. They are now `receivedAt` (SR-9, read before the event lock) and `changedAt` (SR-13, read after the lock, used for the cancellation and the promotion record). The added assertion checks that the cancellation record has `changedAt` = LIMIT + 5 min, the time the lock was released, not the time the request was received. |
+| Author(s) | Yaren |
+| Red | None: written while resolving the merge with main (`193da20`), where the code already reads the two times separately, so the assertion passed when written. This is a guard, not a TDD cycle. To check that it can fail, `recordChange` in `cancel` was given `receivedAt` instead of `changedAt` locally and not committed: `Tests run: 1, Failures: 1, Errors: 0`, `[the cancellation is recorded at the time it was made, after the lock] expected: 2026-12-21T15:05:00Z but was: 2026-12-21T14:59:00Z` (`CancellationLockTimeLimitIT.java:130`), that is, the record carried the time the request was received. The fault was then removed (file restored from the resolved merge). |
+| Green | No new production behaviour; the merge only renames the two times. Local full suite 3 unit and 183 integration tests, 0 failures; [CI run 50797957345](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50797957345) (success, all four jobs). |
+| Refactor | None. |
+| Note | Also in the merge: the test now removes its state-change records first (foreign key of `state_change`, V7), as the other tests without `@Transactional` do since PR #46; without it, its cleanup would fail on main. |
+
+## EVR-31 · SR-16 (CR-1): role-holder marking and place fields through the API
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-31 part 1 (AC2, split 21 Dec; AC3, the S3 acceptance scenario, follows after PR #54), `RoleHolderApiIT` (AC2a `organizerMarksAnEntryAsRoleHolderThroughTheApi`, AC2c `unknownRegistrationIdIsNotFound`, AC2d `registerResponseShowsMainPlaceAndNoRoleHolderMark`, `waitlistedEntryShowsNoPlaceInTheList`; guard AC2b `studentIsForbiddenAndTheEntryIsNotMarked`). Source: Change Log CR-1, EVR-31 AC2, ADR-005 (place type, 17 Dec amendment: no place for a Waitlisted entry), ADR-003 decision point 2 (actor from the login). The marking rule itself is on main (EVR-28, PR #25, `MarkRoleHolderIT`). |
+| Author(s) | Gökçe |
+| Red | `41f0d25`, tag `tdd/EVR-31-red`, [CI run 50801561876](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50801561876) (failure; the image and deploy jobs were skipped). `Tests run: 184, Failures: 4, Errors: 0` (integration tests). The two endpoint tests failed with `Status expected:<200> but was:<403>` and `Status expected:<404> but was:<403>`: the endpoint did not exist, and every request not listed in SecurityConfig is denied. The two response tests failed with `No value at JSON path "$.place"` and `"$[0].place"`: the entry responses had no place field. Only the test class was added in this commit and the code compiled; the guard and all earlier tests passed. |
+| Green | `c6775a9`: `POST /api/registrations/{registrationId}/role-holder` (Organizer only in SecurityConfig) calls `RegistrationService.markRoleHolder` with the logged-in Organizer (`CurrentActor.from`). `RegistrationResponse` gets `place` (null for a Waitlisted entry) and `roleHolder`. Local full suite: 3 unit and 184 integration tests, 0 failures. [CI run 50802067887](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50802067887) (success, all four jobs). |
+| Refactor | None: the endpoint is one call to the existing service method, and the place and mark are mapped in the one existing `RegistrationResponse.from`. |
+| Note | The guard `studentIsForbiddenAndTheEntryIsNotMarked` passed before the endpoint existed (deny by default) and still passes with the endpoint (role check in SecurityConfig and in the service), so it is not part of the Red. Open: the place shown for a Cancelled entry (today the place it freed, as stored per ADR-005); to be confirmed by the Domain Lead. The endpoint name was proposed to the Requirements Lead (EVR-28 owner) on 21 Dec. |
+
 ## EVR-64 · SR-12, SR-17: the event summary shows whether the extra places are opened (EVR-50 cycle 3)
 
 | Field | Content |
@@ -460,3 +539,25 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `ebef899`: `EventSummary` has `extraPlacesOpened`, filled from `Event.isExtraPlacesOpened()`. `EventSummaryService.summarize` runs with `@Transactional(readOnly = true, isolation = REPEATABLE_READ)`, so on PostgreSQL the event and the counts are read from the same snapshot (review of PR #40, point 4; Ege's decision, 21 Dec). Local full suite 3 unit and 190 integration tests, 0 failures. [CI run 50844076897](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50844076897) (success, all four jobs, attempt 2). |
 | Refactor | No separate step: the change is one field and one annotation. |
 | Note | Attempt 1 of the Green CI run failed only in `deploy-test`: the image build could not fetch `apache-maven-3.10.2-bin.tar.gz` in all three EVR-66 attempts (1.7 s, 12 s, 32 s); `build-and-test` was green. Only the failed job was re-run, with no change. The REPEATABLE READ part is not covered by a test: the integration tests run inside one test transaction, and a summary read between the two queries of an opening is not reproduced. The opened test only shows that the flag and the counts agree within the test transaction; the class is `@Transactional`, so `summarize` joins it and REPEATABLE READ is not applied in this test. |
+
+## EVR-53 · AC1 log check: a registration, a rejected registration and a cancellation leave a log line
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-53 (AC1, AC2), `OperationLogIT` (`registrationLeavesALineWithEventStudentAndResult`, `rejectedRegistrationLeavesALineWithPathAndErrorCode`, `cancellationLeavesALineWithRegistrationEventActorAndResult`, `logsHoldNoPasswordAndNoAuthorizationHeader`); the lines are read from the console output (`OutputCaptureExtension`). |
+| Author(s) | Ege |
+| Red | `05dd447`, tag `tdd/EVR-53-red`, [CI run 50881526939](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50881526939) (failure: 192 integration tests, 4 failures, 0 errors, all in `OperationLogIT`; `image` and `deploy-test` skipped). Local run of the class: `Tests run: 4, Failures: 4, Errors: 0`. Every test failed on the missing log line; the HTTP status checks (201, 409, 200) passed. Before this change `src/main` had no log statement of its own. |
+| Green | `0debcc4`: `RegistrationController` logs `register event=… student=… result=…` and `cancel registration=… event=… actor=… result=…` at INFO after the service returned, so after its transaction committed (a rolled-back operation is not logged). `GlobalExceptionHandler` logs every `DomainException` at WARN as `rejected <method> <path> code=<code>`; body, query string and headers are not logged. Local full suite 3 unit and 192 integration tests, 0 failures. [CI run 50882560609](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50882560609) (success, all four jobs). |
+| Refactor | None: two log calls in the controller and one in the exception handler. |
+| Note | Test deploy check (21 Dec, local `docker compose` on `0debcc4`, non-default `DEMO_PASSWORD`): smoke test passed; one registration, one repeated registration (409 `DUPLICATE_REGISTRATION`) and one cancellation left the three lines in `docker compose logs app`; the password, the Basic token and the word "authorization" occur 0 times in the log. Not logged: requests rejected by Spring Security (401, 403) and validation errors (400), which do not reach the `DomainException` handler. The line format and the level changed in cycle 2 below. |
+
+### Cycle 2: no student id in the log (review of PR #62)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-53 (AC1, AC2), `OperationLogIT`, now 5 tests: the register and cancel lines name the registration id, rejected lines are at INFO, a duplicate rejected by the unique constraint is logged (`duplicateRejectedByTheConstraintLeavesALineAndNoStudentId`), and no student id occurs in the output. In the constraint test a spy makes the service check miss the stored entry, so the insert really violates the constraint. |
+| Author(s) | Ege |
+| Red | `e384be4`, tag `tdd/EVR-53-red-review`, [CI run 51046465012](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/51046465012) (failure: 215 integration tests, 5 failures, 0 errors, all in `OperationLogIT`; `image` and `deploy-test` skipped). The constraint test also showed a second leak: Hibernate logged the PostgreSQL error detail `Key (event_id, student_id)=(…, S-0001) already exists`. |
+| Green | `563d0ca`: `register registration=… event=… result=…` and `cancel registration=… event=… result=…`; the constraint duplicate leaves the same `rejected` line as the service check; rejections at INFO; `logServerErrorDetail=false` for the PostgreSQL driver, so the row values stay out of the application log. Local full suite 3 unit and 215 integration tests, 0 failures. [CI run 51047210596](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/51047210596) (success, all four jobs). |
+| Refactor | None. |
+| Note | Local `docker compose` check (22 Dec, `563d0ca`, non-default `DEMO_PASSWORD`): smoke test passed; the three lines are in the app log; student ids, the password, the Basic token and "authorization" occur 0 times. Not covered: the log of the PostgreSQL container itself, which can still hold the error detail of a constraint violation. |

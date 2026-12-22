@@ -100,6 +100,9 @@ public class RegistrationService {
      * event are handled one after another and cannot promote more entries than places were freed.
      */
     public Registration cancel(UUID registrationId, Actor actor) {
+        // ADR-002 Decision point 4, as for a registration: the request is "received" before it waits
+        // for the lock (SR-9; Requirements Lead on EVR-43, 20 Dec).
+        Instant receivedAt = Instant.now(clock);
         UUID eventId = registrations.findEventIdById(registrationId)
                 .orElseThrow(() -> registrationNotFound(registrationId));
         Event event = events.findByIdForUpdate(eventId)
@@ -108,27 +111,41 @@ public class RegistrationService {
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
         checkCancelAuthority(registration, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
-        checkCancellationTimeLimit(registration, event, actor);
+        checkCancellationTimeLimit(registration, event, actor, receivedAt);
         RegistrationStatus previous = registration.getStatus();
         boolean freesAPlace = previous == RegistrationStatus.REGISTERED;
         registration.cancel();
-        Instant now = Instant.now(clock);
+        // SR-13 (EVR-38), ADR-002 decision point 5: the change is recorded at the time it is made,
+        // after the lock; receivedAt (SR-9) is read before the lock, so the two can differ.
+        Instant changedAt = Instant.now(clock);
         // SR-13 (EVR-38): the caller is the actor of the cancellation; the cause is empty.
-        recordChange(registration, previous, now, actor.id(), null);
+        recordChange(registration, previous, changedAt, actor.id(), null);
         // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
         // A cancelled Waitlisted entry frees no place: nobody is promoted.
         if (freesAPlace) {
             // ADR-005 point 4: read the place only after the state check; the promoted entry takes
-            // the place the cancelled entry freed (always MAIN until extra places exist, EVR-30).
+            // the place the cancelled entry freed, if the decision table lets it take that place (C1-C6).
             PlaceType freedPlace = registration.getPlace();
-            registrations.findEarliestWaitlisted(eventId).ifPresent(next -> {
-                RegistrationStatus waiting = next.getStatus();
-                next.promote(freedPlace);
-                // SR-13, A22: the system promotes; the cause names the cancellation and its actor.
-                recordChange(next, waiting, now, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
-            });
+            registrations.findEarliestWaitlisted(eventId)
+                    .filter(next -> canTakeFreedPlace(next, freedPlace, event))
+                    .ifPresent(next -> {
+                        RegistrationStatus waiting = next.getStatus();
+                        next.promote(freedPlace);
+                        // SR-13, A22: the system promotes; the cause names the cancellation and its actor.
+                        recordChange(next, waiting, changedAt, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
+                    });
         }
         return registration;
+    }
+
+    /**
+     * Decision table (CR-1), section 2: a freed main place goes to the first waiting entry (C1, C2). A freed
+     * extra place goes to a role-holder (C3) or, after the opening (SR-17), to any entry (C4); otherwise it
+     * stays free (C5). Role-holders are first on the waiting list (SR-6), so if the first entry is unmarked,
+     * no role-holder is waiting.
+     */
+    private static boolean canTakeFreedPlace(Registration next, PlaceType freedPlace, Event event) {
+        return freedPlace == PlaceType.MAIN || next.isRoleHolder() || event.isExtraPlacesOpened();
     }
 
     /**
@@ -145,15 +162,36 @@ public class RegistrationService {
      * the organizer of the event (direction team, same standing: 13 Dec, G17). A Student is
      * rejected with FORBIDDEN and the entry does not change (AC4). The role check comes before the
      * lookup, so a Student gets FORBIDDEN for any id and cannot learn which entries exist (review of PR #25).
+     * AC1 (decision table R2): a marked Waitlisted entry takes a free extra place at once; with no free
+     * extra place it stays Waitlisted (AC2). ADR-002: the event is locked before the entry is loaded, so
+     * markings at the same time cannot fill more extra places than the extra quota.
      */
     public Registration markRoleHolder(UUID registrationId, Actor actor) {
         if (actor.role() != Actor.Role.ORGANIZER) {
             throw new DomainException("FORBIDDEN",
                     "Only an Organizer can mark a role-holder on registration " + registrationId);
         }
+        UUID eventId = registrations.findEventIdById(registrationId)
+                .orElseThrow(() -> registrationNotFound(registrationId));
+        Event event = events.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = findRegistration(registrationId);
         registration.markAsRoleHolder();
+        if (registration.getStatus() == RegistrationStatus.WAITLISTED && hasFreeExtraPlace(event)) {
+            RegistrationStatus waiting = registration.getStatus();
+            registration.promote(PlaceType.EXTRA);
+            // SR-13, A22: the system promotes; the cause names the marking and its Organizer. The time is
+            // read after the event lock (ADR-002 decision point 5).
+            recordChange(registration, waiting, Instant.now(clock), StateChange.SYSTEM,
+                    "ROLE_HOLDER_MARKED by " + actor.id());
+        }
         return registration;
+    }
+
+    /** ADR-005 point 3: never more Registered entries in extra places than the extra quota. */
+    private boolean hasFreeExtraPlace(Event event) {
+        return registrations.countByEventIdAndStatusAndPlace(
+                event.getId(), RegistrationStatus.REGISTERED, PlaceType.EXTRA) < event.getExtraCapacity();
     }
 
     /** An unknown registration id is answered with NOT_FOUND (SR-14). */
@@ -181,16 +219,17 @@ public class RegistrationService {
      * SR-9: a cancellation received after its limit is rejected; a request at exactly the limit is
      * accepted. A Student can cancel a Registered entry until 3 hours before the start (CL-1). For an
      * Organizer (A20) and for a Waitlisted entry (A23) the limit is the event start (CR-3, client,
-     * 17 Dec). Interim until the client answers: A25 (an Organizer cannot cancel after the start) and
+     * 17 Dec). Confirmed by the client on 18 Dec: A25 (an Organizer cannot cancel after the start) and
      * A26 (a Student can cancel a Waitlisted entry in the last 3 hours).
+     * {@code receivedAt} is the instant the request was received, read before the event lock (EVR-48).
      */
-    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor) {
+    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor, Instant receivedAt) {
         boolean untilTheStart = actor.role() == Actor.Role.ORGANIZER
                 || registration.getStatus() == RegistrationStatus.WAITLISTED;
         Instant limit = untilTheStart
                 ? event.getStartTime()
                 : event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
-        if (Instant.now(clock).isAfter(limit)) {
+        if (receivedAt.isAfter(limit)) {
             throw new DomainException("CANCELLATION_CLOSED",
                     "Cancellation is closed for event " + event.getId()
                             + ": cancellations were accepted until " + limit + " (UTC)");
