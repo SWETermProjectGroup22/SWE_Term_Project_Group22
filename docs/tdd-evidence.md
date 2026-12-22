@@ -451,7 +451,7 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `f60b755`: in `RegistrationService.cancel`, the first waiting entry takes the freed place only if it is a main place, the entry is a role-holder or the extra places are opened. [CI run 50758878861](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50758878861) (success, all four jobs): 176 integration tests and 3 unit tests, 0 failures. |
 | Refactor | None: one condition in its own method. |
 | Replaced tests | None. |
-| Note | C2, C3, C4 and C6 are guards, not TDD cycles: they passed at Red. C1 is covered by `RoleHolderWaitingOrderIT` (EVR-29). The rule looks only at the first waiting entry, so it needs the role-holders-first order of PR #38. The state-change records of these promotions (SR-13) follow after PR #46. |
+| Note | C2, C3, C4 and C6 are guards, not TDD cycles: they passed at Red. C1 is covered by `RoleHolderWaitingOrderIT` (EVR-29). The rule looks only at the first waiting entry, so it needs the role-holders-first order of PR #38. The state-change records of these promotions (SR-13, PR #46) came in with the merge of main (`91795cc`); if the freed place stays free, nobody is promoted and there is no promotion record. |
 
 ## EVR-30 · SR-13 for SR-17: promotions at the opening and later requests in an extra place are recorded (cycle 5)
 
@@ -463,6 +463,17 @@ One entry per selected Red-Green-Refactor cycle. Every member contributes at lea
 | Green | `8a27db1`: `EventService.openExtraPlaces` takes the logged-in Organizer (ADR-003) and saves one record for each promotion, `WAITLISTED` to `REGISTERED`, with the actor `SYSTEM`, the cause `EXTRA_PLACES_OPENED by <organizer id>` and the time read after the event lock (ADR-002 decision point 5). The R3 branch of `register` uses `recordNewEntry` like every other new entry. The calls in `FillExtraPlacesOnOpeningIT` and `RegisterInOpenedExtraPlacesIT` have the new parameter; their assertions are unchanged. [CI run 50785509517](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/50785509517) (success, all four jobs): 179 integration tests and 3 unit tests, 0 failures. |
 | Refactor | None in this cycle. |
 | Note | An opening without waiting entries is not recorded (known limitation, Requirements Lead, 19 Dec). Cycle 4 (freed extra places) is in PR #54. |
+
+## EVR-30 · SR-13, SR-17: a rolled-back opening of the extra places promotes nobody and leaves no record (guard, no Red)
+
+| Field | Content |
+|---|---|
+| Work item and test | EVR-30 (CR-1 4/4), `StateChangeRollbackIT.rolledBackOpeningOfTheExtraPlacesPromotesNobodyAndLeavesNoRecord`. Source: SR-13 (same transaction), SR-17; review of PR #51 by Ege (21 Dec) |
+| Author(s) | Melisa |
+| Red | None: the opening, the promotions and their records already run in one transaction (cycles 3 and 5), so the test passed when written (`2efbf5e`). This is a guard, not a TDD cycle. |
+| Green | No production change. [CI run 51053035660](https://github.com/SWETermProjectGroup22/SWE_Term_Project_Group22/actions/runs/51053035660) (success, all four jobs): 217 integration tests and 3 unit tests, 0 failures. |
+| Refactor | None. |
+| Note | The event of the class now has an extra quota of 1 instead of 0; the other three tests are otherwise unchanged and pass. |
 
 ## EVR-63 · SR-9 (CR-3): the cancellation limit is the event start for an Organizer and for a Waitlisted entry
 
