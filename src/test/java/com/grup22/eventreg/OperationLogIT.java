@@ -27,6 +27,7 @@ import java.util.UUID;
 
 import static com.grup22.eventreg.TestLogin.DEMO_PASSWORD;
 import static com.grup22.eventreg.TestLogin.asOrganizer;
+import static com.grup22.eventreg.TestLogin.asStudent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.doReturn;
@@ -65,8 +66,7 @@ class OperationLogIT {
         eventId = idOf(postJson("/api/events", """
                 {"title": "Log check night", "capacity": 2, "extraCapacity": 0,
                  "registrationDeadline": "2026-12-20T18:00:00Z",
-                 "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z",
-                 "organizerId": "ORG-01"}
+                 "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z"}
                 """).andExpect(status().isCreated()));
     }
 
@@ -134,8 +134,6 @@ class OperationLogIT {
         clock.setTo(Instant.parse("2026-12-20T18:00:01Z"));
         register("S-0002").andExpect(status().isConflict());
 
-        String basicToken = Base64.getEncoder()
-                .encodeToString(("ORG-01:" + DEMO_PASSWORD).getBytes(StandardCharsets.UTF_8));
         // The three operations are logged at all, so the check below is not passed by an empty log.
         assertThat(output.getOut())
                 .contains(registerLine(registrationId))
@@ -143,10 +141,17 @@ class OperationLogIT {
                 .contains(rejectedLine("REGISTRATION_CLOSED"));
         assertThat(output.getAll())
                 .doesNotContain(DEMO_PASSWORD)
-                .doesNotContain(basicToken)
+                .doesNotContain(basicToken("ORG-01"))
+                .doesNotContain(basicToken("S-0001"))
+                .doesNotContain(basicToken("S-0002"))
                 .doesNotContainIgnoringCase("authorization")
                 .doesNotContain("S-0001")
                 .doesNotContain("S-0002");
+    }
+
+    /** The value a client sends in the Authorization header for this user. */
+    private static String basicToken(String userId) {
+        return Base64.getEncoder().encodeToString((userId + ":" + DEMO_PASSWORD).getBytes(StandardCharsets.UTF_8));
     }
 
     // --- expected log lines -------------------------------------------------------------------
@@ -166,13 +171,13 @@ class OperationLogIT {
     // --- API calls ----------------------------------------------------------------------------
 
     private ResultActions register(String studentId) throws Exception {
-        return postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"" + studentId + "\"}");
+        return mvc.perform(post("/api/events/" + eventId + "/registrations").with(asStudent(studentId)));
     }
 
-    /** The owning student cancels. EVR-36 replaces the temporary parameters; only this method changes then. */
+    /** The owning student cancels. */
     private ResultActions cancel(String registrationId, String studentId) throws Exception {
         return mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
-                .param("actorId", studentId).param("role", "STUDENT").with(asOrganizer()));
+                .with(asStudent(studentId)));
     }
 
     private ResultActions postJson(String url, String body) throws Exception {

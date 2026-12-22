@@ -271,8 +271,7 @@ class CancellationTimeLimitIT {
         clock.setTo(LIMIT.plusSeconds(1));
 
         mvc.perform(post("/api/registrations/" + registered.getId() + "/cancel")
-                        .with(TestLogin.asStudent("S-0001"))
-                        .param("actorId", "S-0001").param("role", "STUDENT"))
+                        .with(TestLogin.asStudent("S-0001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CANCELLATION_CLOSED"))
                 .andExpect(jsonPath("$.message").value(

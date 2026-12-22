@@ -62,6 +62,8 @@ else
     "$(call POST /api/events "ORG-01:$DEFAULT_PASSWORD" '{}')"
 fi
 
+# The caller comes from the login (EVR-36). The ids in the bodies below are ignored by this version; they
+# stay so that the same script can also check release v0.1.0, which still reads them (rollback, NFR-5).
 event_json="{\"title\": \"Smoke test event\", \"capacity\": 2, \"extraCapacity\": 0, \"registrationDeadline\": \"$deadline\",
   \"startTime\": \"$start\", \"endTime\": \"$end\", \"organizerId\": \"ORG-01\"}"
 check "organizer creates an event" 201 "$(call POST /api/events "$organizer" "$event_json")"

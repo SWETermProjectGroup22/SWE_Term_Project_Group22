@@ -86,7 +86,7 @@ public class RegistrationService {
 
     /**
      * SR-13 (EVR-38): a new entry gets one record, no previous state, in the same transaction. The actor
-     * is the student of the request until EVR-36 takes it from the login. Rejected requests throw before
+     * is the student, whom the API takes from the login (EVR-36). Rejected requests throw before
      * this point, so they record nothing.
      */
     private Registration recordNewEntry(Registration entry, String actorId) {

@@ -45,8 +45,7 @@ class RoleAuthorizationIT {
     private static final String VALID_EVENT = """
             {"title": "Board game night", "capacity": 1, "extraCapacity": 0,
              "registrationDeadline": "2026-12-20T18:00:00Z",
-             "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z",
-             "organizerId": "ORG-01"}
+             "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z"}
             """;
 
     @Autowired MockMvc mvc;
@@ -125,17 +124,16 @@ class RoleAuthorizationIT {
     void organizerCanRegisterForAnEvent() throws Exception {
         String eventId = createEventAsOrganizer();
 
-        mvc.perform(post("/api/events/" + eventId + "/registrations").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentId\": \"ORG-01\"}").with(asOrganizer()))
-                .andExpect(status().isCreated());
+        mvc.perform(post("/api/events/" + eventId + "/registrations").with(asOrganizer()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.studentId").value("ORG-01"));
     }
 
     @Test
     void studentCanRegisterForAnEvent() throws Exception {
         String eventId = createEventAsOrganizer();
 
-        mvc.perform(post("/api/events/" + eventId + "/registrations").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentId\": \"S-0001\"}").with(asStudent("S-0001")))
+        mvc.perform(post("/api/events/" + eventId + "/registrations").with(asStudent("S-0001")))
                 .andExpect(status().isCreated());
     }
 
@@ -169,29 +167,24 @@ class RoleAuthorizationIT {
                 .andExpect(jsonPath("$[0].studentId").value("S-0001"));
     }
 
-    /**
-     * The role table lets a student call cancel; ownership (SR-7) is checked in the service.
-     * Bridge until EVR-36: actorId/role still come from query parameters and must match the login here.
-     */
+    /** The role table lets a student call cancel; ownership (SR-7) is checked in the service. */
     @Test
     void studentCanCancelTheirOwnRegistration() throws Exception {
         String eventId = createEventAsOrganizer();
         String registrationId = registerAs("S-0001", eventId);
 
-        mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
-                        .param("actorId", "S-0001").param("role", "STUDENT").with(asStudent("S-0001")))
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel").with(asStudent("S-0001")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
     }
 
-    /** Organizer ORG-01 cancels a registration for their own event (SR-7). Same bridge as above. */
+    /** Organizer ORG-01 cancels a registration for their own event (SR-7). */
     @Test
     void organizerCanCancelARegistrationForTheirEvent() throws Exception {
         String eventId = createEventAsOrganizer();
         String registrationId = registerAs("S-0001", eventId);
 
-        mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
-                        .param("actorId", "ORG-01").param("role", "ORGANIZER").with(asOrganizer()))
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel").with(asOrganizer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
     }
@@ -221,9 +214,7 @@ class RoleAuthorizationIT {
     }
 
     private String registerAs(String studentId, String eventId) throws Exception {
-        String response = mvc.perform(post("/api/events/" + eventId + "/registrations")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentId\": \"" + studentId + "\"}").with(asStudent(studentId)))
+        String response = mvc.perform(post("/api/events/" + eventId + "/registrations").with(asStudent(studentId)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(response, "$.id");

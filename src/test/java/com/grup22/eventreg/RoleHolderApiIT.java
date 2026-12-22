@@ -12,7 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -122,9 +121,7 @@ class RoleHolderApiIT {
                 Instant.parse("2026-12-21T21:00:00Z"), "ORG-01").getId();
 
         mvc.perform(post("/api/events/{id}/registrations", otherEvent)
-                        .with(TestLogin.asStudent("S-0001"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentId\":\"S-0001\"}"))
+                        .with(TestLogin.asStudent("S-0001")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("REGISTERED"))
                 .andExpect(jsonPath("$.place").value("MAIN"))
