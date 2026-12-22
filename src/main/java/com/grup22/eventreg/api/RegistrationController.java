@@ -8,6 +8,8 @@ import com.grup22.eventreg.service.RegistrationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +27,8 @@ import java.util.UUID;
 /** EVR-11: REST endpoints for registration (C2), listing and cancellation (C3). Rules stay in RegistrationService. */
 @RestController
 public class RegistrationController {
+
+    private static final Logger log = LoggerFactory.getLogger(RegistrationController.class);
 
     private final RegistrationService registrationService;
 
@@ -60,6 +64,10 @@ public class RegistrationController {
     public ResponseEntity<RegistrationResponse> register(@PathVariable UUID eventId,
                                                          @Valid @RequestBody RegisterRequest request) {
         Registration registration = registrationService.register(eventId, request.studentId());
+        // EVR-53 (AC1): logged after the service returned, i.e. after its transaction committed.
+        // The registration id traces the line to the entry; the student id is personal data and is not logged.
+        log.info("register registration={} event={} result={}",
+                registration.getId(), eventId, registration.getStatus());
         return ResponseEntity.created(URI.create("/api/registrations/" + registration.getId()))
                 .body(toResponse(registration));
     }
@@ -83,7 +91,12 @@ public class RegistrationController {
     public RegistrationResponse cancel(@PathVariable UUID registrationId,
                                        @RequestParam String actorId,
                                        @RequestParam Actor.Role role) {
-        return toResponse(registrationService.cancel(registrationId, new Actor(actorId, role)));
+        Registration registration = registrationService.cancel(registrationId, new Actor(actorId, role));
+        // EVR-53 (AC1): logged after the service returned, i.e. after its transaction committed.
+        // The actor is not logged (personal data); the state-change record holds it (SR-13).
+        log.info("cancel registration={} event={} result={}",
+                registrationId, registration.getEventId(), registration.getStatus());
+        return toResponse(registration);
     }
 
     /**
