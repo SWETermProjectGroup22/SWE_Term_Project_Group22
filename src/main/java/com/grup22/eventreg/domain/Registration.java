@@ -110,8 +110,8 @@ public class Registration {
     public boolean isRoleHolder() { return roleHolder; }
 
     /**
-     * SR-16: marks the entry as a role-holder. The status does not change: a Registered entry keeps
-     * its place (AC3). Taking a free extra place (AC1) is added with the extra quota (EVR-27).
+     * SR-16: marks the entry as a role-holder. The status does not change here: a Registered entry keeps
+     * its place (AC3); the service gives a Waitlisted entry a free extra place with promote() (AC1).
      */
     public void markAsRoleHolder() {
         this.roleHolder = true;
