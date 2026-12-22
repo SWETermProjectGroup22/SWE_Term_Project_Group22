@@ -15,6 +15,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -27,13 +28,16 @@ import java.util.UUID;
 import static com.grup22.eventreg.TestLogin.DEMO_PASSWORD;
 import static com.grup22.eventreg.TestLogin.asOrganizer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * EVR-53 AC1 (log check): a registration, a rejected registration and a cancellation each leave one
  * log line that names the operation, the event and the result (or the error code). The logs hold no
- * password and no Authorization header.
+ * password, no Authorization header and no student id (personal data; review of PR #62, point 1): a
+ * line is traced to the entry by the registration id.
  *
  * The class is not @Transactional: every request commits, as on a deploy, and the test deletes its
  * own data. The log lines are read from the captured console output (OutputCaptureExtension).
@@ -49,7 +53,7 @@ class OperationLogIT {
 
     @Autowired MockMvc mvc;
     @Autowired EventRepository events;
-    @Autowired RegistrationRepository registrations;
+    @MockitoSpyBean RegistrationRepository registrations;
     @Autowired TestClock clock;
     @Autowired JdbcTemplate jdbc;
 
@@ -80,11 +84,10 @@ class OperationLogIT {
     }
 
     @Test
-    void registrationLeavesALineWithEventStudentAndResult(CapturedOutput output) throws Exception {
-        register("S-0001").andExpect(status().isCreated());
+    void registrationLeavesALineWithRegistrationEventAndResult(CapturedOutput output) throws Exception {
+        String registrationId = idOf(register("S-0001").andExpect(status().isCreated()));
 
-        assertThat(output.getOut())
-                .contains("register event=" + eventId + " student=S-0001 result=REGISTERED");
+        assertThat(output.getOut()).contains(registerLine(registrationId));
     }
 
     @Test
@@ -93,23 +96,39 @@ class OperationLogIT {
 
         register("S-0001").andExpect(status().isConflict());
 
-        assertThat(output.getOut())
-                .contains("rejected POST /api/events/" + eventId + "/registrations code=REGISTRATION_CLOSED");
+        // INFO: a rejection by a business rule is expected behaviour, not a problem of the system.
+        assertThat(output.getOut()).containsPattern("INFO.*" + rejectedLine("REGISTRATION_CLOSED"));
+    }
+
+    /**
+     * The service check normally stops a repeated request first. Here it is made to miss the stored
+     * entry, so the insert really violates the unique constraint of V3 (ADR-002 decision point 2).
+     */
+    @Test
+    void duplicateRejectedByTheConstraintLeavesALineAndNoStudentId(CapturedOutput output) throws Exception {
+        register("S-0001").andExpect(status().isCreated());
+        doReturn(false).when(registrations).existsByEventIdAndStudentId(UUID.fromString(eventId), "S-0001");
+
+        register("S-0001").andExpect(status().isConflict());
+
+        assertSoftly(softly -> {
+            softly.assertThat(output.getOut()).containsPattern("INFO.*" + rejectedLine("DUPLICATE_REGISTRATION"));
+            softly.assertThat(output.getAll()).doesNotContain("S-0001");
+        });
     }
 
     @Test
-    void cancellationLeavesALineWithRegistrationEventActorAndResult(CapturedOutput output) throws Exception {
+    void cancellationLeavesALineWithRegistrationEventAndResult(CapturedOutput output) throws Exception {
         String registrationId = idOf(register("S-0001").andExpect(status().isCreated()));
         clock.advance(Duration.ofMinutes(5));
 
         cancel(registrationId, "S-0001").andExpect(status().isOk());
 
-        assertThat(output.getOut()).contains("cancel registration=" + registrationId
-                + " event=" + eventId + " actor=S-0001 result=CANCELLED");
+        assertThat(output.getOut()).contains(cancelLine(registrationId));
     }
 
     @Test
-    void logsHoldNoPasswordAndNoAuthorizationHeader(CapturedOutput output) throws Exception {
+    void logsHoldNoPasswordNoAuthorizationHeaderAndNoStudentId(CapturedOutput output) throws Exception {
         String registrationId = idOf(register("S-0001").andExpect(status().isCreated()));
         cancel(registrationId, "S-0001").andExpect(status().isOk());
         clock.setTo(Instant.parse("2026-12-20T18:00:01Z"));
@@ -118,11 +137,30 @@ class OperationLogIT {
         String basicToken = Base64.getEncoder()
                 .encodeToString(("ORG-01:" + DEMO_PASSWORD).getBytes(StandardCharsets.UTF_8));
         // The three operations are logged at all, so the check below is not passed by an empty log.
-        assertThat(output.getOut()).contains("register event=" + eventId);
+        assertThat(output.getOut())
+                .contains(registerLine(registrationId))
+                .contains(cancelLine(registrationId))
+                .contains(rejectedLine("REGISTRATION_CLOSED"));
         assertThat(output.getAll())
                 .doesNotContain(DEMO_PASSWORD)
                 .doesNotContain(basicToken)
-                .doesNotContainIgnoringCase("authorization");
+                .doesNotContainIgnoringCase("authorization")
+                .doesNotContain("S-0001")
+                .doesNotContain("S-0002");
+    }
+
+    // --- expected log lines -------------------------------------------------------------------
+
+    private String registerLine(String registrationId) {
+        return "register registration=" + registrationId + " event=" + eventId + " result=REGISTERED";
+    }
+
+    private String cancelLine(String registrationId) {
+        return "cancel registration=" + registrationId + " event=" + eventId + " result=CANCELLED";
+    }
+
+    private String rejectedLine(String code) {
+        return "rejected POST /api/events/" + eventId + "/registrations code=" + code;
     }
 
     // --- API calls ----------------------------------------------------------------------------
