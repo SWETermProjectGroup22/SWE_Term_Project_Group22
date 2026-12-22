@@ -51,3 +51,35 @@ The six course checkpoints are kept and mapped to 9, 13, 18 (progress report), 2
 **Consequences:** work planned after 22 Dec (rollback rehearsal, independent setup, usability
 session) is finished as non-code work between 23 and 27 Dec. After the freeze only critical
 defects are fixed, through a reviewed PR, as a `v1.0.x` patch recorded in the defect log.
+
+## Revision 2: code freeze moved to 26 Dec (22 Dec 2026)
+
+**Decided at:** face-to-face talk at school, 21 Dec 2026 (new date); the freeze hour and the rule
+for new work were agreed on 22 Dec 2026 (all team members agreed).
+
+**Reason:** some planned work could not be on `main` by 22 Dec: caller identity (EVR-36),
+filling a freed extra place (EVR-30, PR #54) and the API acceptance test for role-holders
+(EVR-31, AC3).
+
+**Change:** the method stays Kanban. Only the freeze and release date moves:
+
+| Milestone | Revision 1 | Revision 2 |
+|---|---|---|
+| Code freeze | 22 Dec 2026 | 26 Dec 2026, 18:00 |
+| Release `v1.0.0` | 22 Dec 2026 | after the freeze, from a green `main` |
+| All work done, including the final report | 27 Dec 2026 | 27 Dec 2026 |
+| Buffer | 28–31 Dec 2026 | 28–31 Dec 2026 |
+| Submission | 1 Jan 2027, 23:59 | 1 Jan 2027, 23:59 |
+
+**Scope until the freeze:** the team finishes the work already planned. New work is taken only
+if it is necessary; it enters through the replenishment meeting, with the reason written on
+the card.
+
+**Consequences:**
+
+- Less time remains between the release and the end of the work (27 Dec).
+- Rollback rehearsal, independent setup and the usability session may run on a `main` build
+  before `v1.0.0`; the commit SHA is recorded.
+- The date of the client acceptance, and the build it runs on, are to be confirmed with the client.
+- Checkpoint 4 stays on 22 Dec and reports the open items.
+- The rule for critical defects after the freeze (Revision 1) does not change.
