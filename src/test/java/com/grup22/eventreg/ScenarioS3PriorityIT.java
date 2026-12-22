@@ -85,6 +85,7 @@ class ScenarioS3PriorityIT {
             register(student).andExpect(status().isCreated())
                     .andExpect(jsonPath("$.status").value("REGISTERED"))
                     .andExpect(jsonPath("$.place").value("MAIN"));
+            clock.advance(Duration.ofMinutes(1)); // different request times, so the order of entries() is defined
         }
     }
 
@@ -130,7 +131,8 @@ class ScenarioS3PriorityIT {
 
         // Step 5 (C3, SR-8): the freed extra place goes to the first waiting role-holder.
         cancel(s0104, "S-0104").andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CANCELLED"));
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.place").value("EXTRA")); // step 6: the place it held
         assertPromotedBySystem(s0105, "CANCELLATION by S-0104");
 
         // Step 6 and the final state of the scenario: the list shows the place type of each entry.
