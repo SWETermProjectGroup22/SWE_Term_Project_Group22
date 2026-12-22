@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.sql.SQLException;
 
@@ -25,7 +26,7 @@ class DuplicateConstraintTranslationTest {
     void violationOfTheEventStudentConstraintIsADuplicateRegistration() {
         DataIntegrityViolationException violation = violationOf("uq_registration_event_student");
 
-        ResponseEntity<GlobalExceptionHandler.ErrorResponse> response = handler.handle(violation);
+        ResponseEntity<GlobalExceptionHandler.ErrorResponse> response = handler.handle(violation, new MockHttpServletRequest());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
@@ -36,7 +37,7 @@ class DuplicateConstraintTranslationTest {
     void violationOfAnotherConstraintIsNotReportedAsADuplicate() {
         DataIntegrityViolationException violation = violationOf("registration_event_id_fkey");
 
-        assertThatThrownBy(() -> handler.handle(violation)).isSameAs(violation);
+        assertThatThrownBy(() -> handler.handle(violation, new MockHttpServletRequest())).isSameAs(violation);
     }
 
     private static DataIntegrityViolationException violationOf(String constraintName) {

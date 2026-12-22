@@ -189,10 +189,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # EVR-53: on a pull request the image is built here with the build cache that the
+      # image job of the same run has just filled (type=gha), so the Maven download of
+      # the Dockerfile is not repeated. A plain `docker compose build` had no cache and
+      # downloaded Maven and all dependencies again on every run; it failed when Maven
+      # Central was unreachable for longer than the EVR-66 retry (run 50844076897, attempt 1).
+      - uses: docker/setup-buildx-action@v4
+        if: env.FROM_REGISTRY != 'true'
+      - name: Build the image from the build cache (pull request)
+        if: env.FROM_REGISTRY != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          push: false
+          tags: ${{ env.APP_IMAGE }}
+          cache-from: type=gha
       - name: Get the images
         run: |
           docker compose pull db
-          if [ "$FROM_REGISTRY" = "true" ]; then docker compose pull app; else docker compose build app; fi
+          if [ "$FROM_REGISTRY" = "true" ]; then docker compose pull app; fi
 
       - name: Start database and app
         run: |
