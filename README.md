@@ -68,22 +68,21 @@ P=demo-password     # or your DEMO_PASSWORD
 curl -u ORG-01:$P -H 'Content-Type: application/json' http://localhost:8080/api/events -d '{
   "title": "Board game night", "capacity": 2, "extraCapacity": 1,
   "registrationDeadline": "2027-01-10T18:00:00Z",
-  "startTime": "2027-01-11T18:00:00Z", "endTime": "2027-01-11T21:00:00Z",
-  "organizerId": "ORG-01"}'
+  "startTime": "2027-01-11T18:00:00Z", "endTime": "2027-01-11T21:00:00Z"}'
 # -> 201, copy "id" from the response
 EVENT=<event id>
 
 # student registers: REGISTERED, or WAITLISTED with a position when the event is full
-curl -u S-0001:$P -H 'Content-Type: application/json' \
-  http://localhost:8080/api/events/$EVENT/registrations -d '{"studentId": "S-0001"}'
+curl -u S-0001:$P -X POST http://localhost:8080/api/events/$EVENT/registrations
 
 # organizer sees the registration list (a student gets 403)
 curl -u ORG-01:$P http://localhost:8080/api/events/$EVENT/registrations
 ```
 
-Cancelling is `POST /api/registrations/{id}/cancel`. Until EVR-36 is merged it still
-takes the caller from the query (`?actorId=S-0001&role=STUDENT`); after EVR-36 the
-caller comes from the login. The full API is in the SRS (section 7.1) in Confluence.
+Cancelling is `POST /api/registrations/{id}/cancel`, without a body. The caller always comes
+from the login: the organizer of a new event, the student who registers and the person who
+cancels. An id or a role sent in the request is ignored (ADR-003, EVR-36).
+The full API is in the SRS (section 7.1) in Confluence.
 
 ### Swagger UI
 

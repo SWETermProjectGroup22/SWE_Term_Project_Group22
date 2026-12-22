@@ -155,8 +155,7 @@ class InvalidTransitionIT {
         registrationService.cancel(entry.getId(), OWNER);
 
         mvc.perform(post("/api/registrations/" + entry.getId() + "/cancel")
-                        .with(TestLogin.asStudent("S-0001"))
-                        .param("actorId", "S-0001").param("role", "STUDENT"))
+                        .with(TestLogin.asStudent("S-0001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"))
                 .andExpect(jsonPath("$.message").isNotEmpty());

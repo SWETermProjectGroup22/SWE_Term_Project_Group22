@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static com.grup22.eventreg.TestLogin.asOrganizer;
+import static com.grup22.eventreg.TestLogin.asStudentOutsideTheDemoUsers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,8 +56,7 @@ class EventRegistrationFlowIT {
         eventId = idOf(postJson("/api/events", """
                 {"title": "Board game night", "capacity": 2, "extraCapacity": 0,
                  "registrationDeadline": "2026-12-20T18:00:00Z",
-                 "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z",
-                 "organizerId": "ORG-01"}
+                 "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z"}
                 """).andExpect(status().isCreated()));
     }
 
@@ -288,14 +288,16 @@ class EventRegistrationFlowIT {
                 .andExpect(jsonPath("$.status").value("REGISTERED")));
     }
 
+    /** The student registers themselves (EVR-36). Some tests need more students than the demo users. */
     private ResultActions requestRegistration(String studentId) throws Exception {
-        return postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"" + studentId + "\"}");
+        return mvc.perform(post("/api/events/" + eventId + "/registrations")
+                .with(asStudentOutsideTheDemoUsers(studentId)));
     }
 
-    /** The owning student cancels. EVR-36 replaces the temporary parameters; only this method changes then. */
+    /** The owning student cancels. */
     private void cancel(String registrationId, String studentId) throws Exception {
         mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
-                        .param("actorId", studentId).param("role", "STUDENT").with(asOrganizer()))
+                        .with(asStudentOutsideTheDemoUsers(studentId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(registrationId))
                 .andExpect(jsonPath("$.status").value("CANCELLED"));

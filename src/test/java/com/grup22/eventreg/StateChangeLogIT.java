@@ -35,9 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * request records nothing.
  *
  * Cycle 1: a registration adds exactly one record, null -> REGISTERED or
- * null -> WAITLISTED, with the student as actor (the studentId of the request until EVR-36).
- * Cycle 2: a cancellation adds REGISTERED -> CANCELLED with the caller as actor (the actor of the request
- * until EVR-36); a promotion adds WAITLISTED -> REGISTERED with actor SYSTEM and the cause
+ * null -> WAITLISTED, with the student as actor.
+ * Cycle 2: a cancellation adds REGISTERED -> CANCELLED with the caller as actor; a promotion adds WAITLISTED -> REGISTERED with actor SYSTEM and the cause
  * "CANCELLATION by <actor id>".
  * Cycle 3: marking attendance adds REGISTERED -> ATTENDED or NO_SHOW with the marking Organizer as actor.
  */

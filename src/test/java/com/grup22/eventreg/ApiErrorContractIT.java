@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static com.grup22.eventreg.TestLogin.asOrganizer;
+import static com.grup22.eventreg.TestLogin.asStudent;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,8 +45,7 @@ class ApiErrorContractIT {
     private static final String VALID_EVENT = """
             {"title": "Board game night", "capacity": 1, "extraCapacity": 0,
              "registrationDeadline": "2026-12-20T18:00:00Z",
-             "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z",
-             "organizerId": "ORG-01"}
+             "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z"}
             """;
 
     @Autowired MockMvc mvc;
@@ -125,33 +125,6 @@ class ApiErrorContractIT {
         assertThat(events.count()).isEqualTo(eventsBefore);
     }
 
-    @Test
-    void registrationWithoutStudentIdIsRejectedAsValidationError() throws Exception {
-        String eventId = createEvent();
-
-        postJson("/api/events/" + eventId + "/registrations", "{}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").isNotEmpty());
-
-        assertThat(registrations.count()).isEqualTo(registrationsBefore);
-    }
-
-    /** EVR-21: the caller's identity is required to cancel (temporary query parameters, TODO EVR-36). */
-    @Test
-    void cancellationWithoutActorIsRejectedAsValidationError() throws Exception {
-        String eventId = createEvent();
-        String registrationId = register(eventId, "S-0001");
-
-        mvc.perform(post("/api/registrations/" + registrationId + "/cancel").param("role", "STUDENT")
-                        .with(asOrganizer()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").value("Missing parameter actorId"));
-
-        assertThat(statusOf(eventId)).isEqualTo("REGISTERED");
-    }
-
     // --- 403: caller not allowed --------------------------------------------------------------
 
     /** SR-7 (EVR-21) through the API: another student cannot cancel S-0001's registration. */
@@ -160,8 +133,7 @@ class ApiErrorContractIT {
         String eventId = createEvent();
         String registrationId = register(eventId, "S-0001");
 
-        mvc.perform(post("/api/registrations/" + registrationId + "/cancel")
-                        .param("actorId", "S-0002").param("role", "STUDENT").with(asOrganizer()))
+        mvc.perform(post("/api/registrations/" + registrationId + "/cancel").with(asStudent("S-0002")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
@@ -173,7 +145,7 @@ class ApiErrorContractIT {
 
     @Test
     void registrationForUnknownEventIsNotFound() throws Exception {
-        postJson("/api/events/" + UUID.randomUUID() + "/registrations", "{\"studentId\": \"S-0001\"}")
+        mvc.perform(post("/api/events/" + UUID.randomUUID() + "/registrations").with(asStudent("S-0001")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
@@ -189,7 +161,7 @@ class ApiErrorContractIT {
         register(eventId, "S-0001");
         long afterFirst = registrations.count();
 
-        postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"S-0001\"}")
+        mvc.perform(post("/api/events/" + eventId + "/registrations").with(asStudent("S-0001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_REGISTRATION"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
@@ -203,7 +175,7 @@ class ApiErrorContractIT {
         String eventId = createEvent();
         clock.setTo(Instant.parse("2026-12-20T18:00:01Z"));
 
-        postJson("/api/events/" + eventId + "/registrations", "{\"studentId\": \"S-0001\"}")
+        mvc.perform(post("/api/events/" + eventId + "/registrations").with(asStudent("S-0001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REGISTRATION_CLOSED"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
@@ -225,8 +197,7 @@ class ApiErrorContractIT {
     }
 
     private String register(String eventId, String studentId) throws Exception {
-        String response = postJson("/api/events/" + eventId + "/registrations",
-                "{\"studentId\": \"" + studentId + "\"}")
+        String response = mvc.perform(post("/api/events/" + eventId + "/registrations").with(asStudent(studentId)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(response, "$.id");
