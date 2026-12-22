@@ -1,0 +1,47 @@
+name: Rollback rehearsal
+
+# EVR-54 (NFR-5): new release -> old release -> new release on one database, with images from GHCR.
+# By hand for a release: Run workflow, new = 0.9.0, old = 0.1.0. A pull request that changes the
+# rehearsal itself runs it with the latest image of main, so the script is tested before the merge.
+on:
+  workflow_dispatch:
+    inputs:
+      new:
+        description: Image tag of the new release
+        required: true
+        default: 0.9.0
+      old:
+        description: Image tag of the release to roll back to
+        required: true
+        default: 0.1.0
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/rollback.yml
+      - scripts/rollback-rehearsal.sh
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/swetermprojectgroup22/swe_term_project_group22
+      NEW_TAG: ${{ inputs.new || 'main' }}
+      OLD_TAG: ${{ inputs.old || '0.1.0' }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Rollback rehearsal
+        run: NEW_IMAGE="$IMAGE:$NEW_TAG" OLD_IMAGE="$IMAGE:$OLD_TAG" bash scripts/rollback-rehearsal.sh
