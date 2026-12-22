@@ -11,7 +11,8 @@ on 13 Dec 2026 (client meeting #2, G18).
 The system has two kinds of users: an **Organizer**, who creates and runs events, and a
 **Student**, who registers for them. Several rules depend on who sends a request:
 
-- SR-7: only the owning student or an organizer of the event can cancel a registration.
+- SR-7: only the owning student or an Organizer can cancel a registration. Since CR-2 (client,
+  13 Dec; EVR-48, PR #53) this is any Organizer; before, only an organizer of the event.
 - SR-10: attendance is marked only by an organizer.
 - SR-12: the organizer summary is for organizers.
 
@@ -51,8 +52,9 @@ fixed set of in-memory users.
    - Ownership of a registration is decided by **id match**, not by role: the caller owns a
      registration when `actor.id()` equals `registration.getStudentId()`. Because of A19 this also
      covers an organizer who registered for an event as a participant: they can cancel their own
-     entry like any other participant. Which organizer may cancel or mark attendance for a given
-     event stays open in A12.
+     entry like any other participant. Any Organizer may cancel an
+     entry (CR-2, 13 Dec, which closed A12; SR-7, EVR-48) or mark attendance (CL-4, 17 Dec; SR-10,
+     EVR-51) for any event, not only the organizer of that event.
 4. **Errors follow SR-14.** Missing or wrong credentials → `401` with code `UNAUTHENTICATED`; a role
    or ownership violation → `403` with code `FORBIDDEN`. Both use the `{"code", "message"}` error
    body from the API error contract (EVR-11) and change no stored data. The 401 and the role-check
