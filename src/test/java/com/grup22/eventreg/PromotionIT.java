@@ -38,7 +38,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *    move up by one.
  * Card split reason (ADR-002 decision point 2): a second cancel of the same entry is rejected (SR-11),
  * so it cannot promote a second entry.
- * Role-holder priority is not part of this card (CR-1, EVR-30): "eligible" means Waitlisted here.
+ * The events here have no extra places and no role-holders, so "eligible" means Waitlisted. Role-holders
+ * first (CR-1) is tested in RoleHolderWaitingOrderIT, a freed extra place in CancelByPlaceTypeIT.
  * All cancellations happen days before the event start, so the SR-9 time limit (EVR-23, A23) does not
  * apply in these tests.
  */
@@ -97,7 +98,7 @@ class PromotionIT {
 
     /**
      * ADR-005 point 4 (EVR-27 on main): the promoted entry takes the place the cancelled entry freed.
-     * Before CR-1 extra places exist (EVR-30), that is always a main place, so the main places stay full.
+     * This event has no extra places, so that is always a main place and the main places stay full.
      */
     @Test
     void promotedEntryTakesTheMainPlaceThatWasFreed() {
