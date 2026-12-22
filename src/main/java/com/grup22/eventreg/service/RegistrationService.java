@@ -124,16 +124,28 @@ public class RegistrationService {
         // A cancelled Waitlisted entry frees no place: nobody is promoted.
         if (freesAPlace) {
             // ADR-005 point 4: read the place only after the state check; the promoted entry takes
-            // the place the cancelled entry freed. The rules for a freed extra place (C3-C5) follow in EVR-30.
+            // the place the cancelled entry freed, if the decision table lets it take that place (C1-C6).
             PlaceType freedPlace = registration.getPlace();
-            registrations.findEarliestWaitlisted(eventId).ifPresent(next -> {
-                RegistrationStatus waiting = next.getStatus();
-                next.promote(freedPlace);
-                // SR-13, A22: the system promotes; the cause names the cancellation and its actor.
-                recordChange(next, waiting, changedAt, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
-            });
+            registrations.findEarliestWaitlisted(eventId)
+                    .filter(next -> canTakeFreedPlace(next, freedPlace, event))
+                    .ifPresent(next -> {
+                        RegistrationStatus waiting = next.getStatus();
+                        next.promote(freedPlace);
+                        // SR-13, A22: the system promotes; the cause names the cancellation and its actor.
+                        recordChange(next, waiting, changedAt, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
+                    });
         }
         return registration;
+    }
+
+    /**
+     * Decision table (CR-1), section 2: a freed main place goes to the first waiting entry (C1, C2). A freed
+     * extra place goes to a role-holder (C3) or, after the opening (SR-17), to any entry (C4); otherwise it
+     * stays free (C5). Role-holders are first on the waiting list (SR-6), so if the first entry is unmarked,
+     * no role-holder is waiting.
+     */
+    private static boolean canTakeFreedPlace(Registration next, PlaceType freedPlace, Event event) {
+        return freedPlace == PlaceType.MAIN || next.isRoleHolder() || event.isExtraPlacesOpened();
     }
 
     /**
