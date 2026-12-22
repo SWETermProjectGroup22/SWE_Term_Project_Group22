@@ -1,10 +1,8 @@
 package com.grup22.eventreg;
 
-import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.EventRepository;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
-import com.grup22.eventreg.service.RegistrationService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +44,6 @@ class EventRegistrationFlowIT {
     @Autowired MockMvc mvc;
     @Autowired EventRepository events;
     @Autowired RegistrationRepository registrations;
-    @Autowired RegistrationService registrationService;
     @Autowired TestClock clock;
     @Autowired JdbcTemplate jdbc;
 
@@ -234,8 +231,9 @@ class EventRegistrationFlowIT {
         String unmarkedEarlier = idOf(requestRegistration("S-0003").andExpect(jsonPath("$.status").value("WAITLISTED")));
         clock.advance(Duration.ofMinutes(1));
         String markedLater = idOf(requestRegistration("S-0004").andExpect(jsonPath("$.status").value("WAITLISTED")));
-        // Set-up only: the mark through the API (POST /api/registrations/{id}/role-holder) comes with PR #58.
-        registrationService.markRoleHolder(UUID.fromString(markedLater), new Actor("ORG-01", Actor.Role.ORGANIZER));
+        mvc.perform(post("/api/registrations/" + markedLater + "/role-holder").with(asOrganizer())) // SR-16
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("WAITLISTED"));
 
         cancel(first, "S-0001"); // SR-8 promotes the role-holder S-0004, not S-0003
 
