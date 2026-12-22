@@ -47,9 +47,9 @@ class StateChangeRollbackIT {
     private UUID eventId;
 
     @BeforeEach
-    void createEventWithOnePlace() {
+    void createEventWithOneMainAndOneExtraPlace() {
         clock.setTo(NOW);
-        eventId = eventService.createEvent("Rollback evening", 1, 0, Instant.parse("2026-12-20T18:00:00Z"),
+        eventId = eventService.createEvent("Rollback evening", 1, 1, Instant.parse("2026-12-20T18:00:00Z"),
                 Instant.parse("2026-12-21T18:00:00Z"), Instant.parse("2026-12-21T21:00:00Z"), "ORG-01").getId();
     }
 
@@ -81,6 +81,26 @@ class StateChangeRollbackIT {
 
         rolledBack(() -> registrationService.cancel(first.getId(), new Actor("S-0001", Actor.Role.STUDENT)));
 
+        assertThat(statusOf(first)).isEqualTo(RegistrationStatus.REGISTERED);
+        assertThat(statusOf(waiting)).isEqualTo(RegistrationStatus.WAITLISTED);
+        assertThat(recordsOfTheEvent()).isEqualTo(before);
+    }
+
+    /** SR-17 (EVR-30): the opening, the promotion from the waiting list and its record are one transaction. */
+    @Test
+    void rolledBackOpeningOfTheExtraPlacesPromotesNobodyAndLeavesNoRecord() {
+        Registration first = registrationService.register(eventId, "S-0001");
+        Registration waiting = registrationService.register(eventId, "S-0002");
+        assertThat(statusOf(waiting)).isEqualTo(RegistrationStatus.WAITLISTED);
+        long before = recordsOfTheEvent();
+
+        rolledBack(() -> {
+            eventService.openExtraPlaces(eventId, new Actor("ORG-01", Actor.Role.ORGANIZER));
+            // Without this check the test would also pass if the opening promoted nobody.
+            assertThat(statusOf(waiting)).isEqualTo(RegistrationStatus.REGISTERED);
+        });
+
+        assertThat(eventService.getEvent(eventId).isExtraPlacesOpened()).isFalse();
         assertThat(statusOf(first)).isEqualTo(RegistrationStatus.REGISTERED);
         assertThat(statusOf(waiting)).isEqualTo(RegistrationStatus.WAITLISTED);
         assertThat(recordsOfTheEvent()).isEqualTo(before);
