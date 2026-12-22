@@ -1,6 +1,6 @@
 # ADR-005: Place type of a registration (main place or extra place)
 
-**Status:** Accepted (16 Dec 2026); amendment of 17 Dec to decision point 2, see the end. Proposed 16 Dec 2026 (Melisa). Option A accepted by the team at the stand-up on 16 Dec 2026.
+**Status:** Accepted (16 Dec 2026); amendment of 17 Dec to decision point 2, confirmed by the team at the replenishment on 17 Dec 2026, see the end. Proposed 16 Dec 2026 (Melisa). Option A accepted by the team at the stand-up on 16 Dec 2026.
 
 **Jira:** EVR-27 (CR-1 1/4); used by EVR-28 (cycle 2), EVR-29, EVR-30.
 **Related requirements:** SR-1, SR-4, SR-6, SR-8, SR-12, SR-16, SR-17, NFR-1; CR-1.
@@ -101,10 +101,15 @@ rule (R1–R5, C1–C6).
 
 ## Open points
 
-- Whether `place` is kept on a Cancelled entry (proposed: yes, for SR-13 history) — check with the
-  SR-13 owner (Ege).
+- Closed on 22 Dec 2026: `place` is kept on a Cancelled entry, for the SR-13 history (confirmed by the
+  SR-13 owner, Ege, in the review of PR #64).
 
-## Amendment (17 Dec 2026, Melisa, EVR-27) - to be confirmed by the team
+## Amendment (17 Dec 2026, Melisa, EVR-27) - confirmed by the team at the replenishment on 17 Dec 2026
+
+Record: the team confirmed the amendment orally at the replenishment on 17 Dec 2026. This line was
+first added on 21 Dec 2026 by the author of the amendment, from her own memory of the meeting. Ege
+confirmed it in the review of PR #64 and added it on 22 Dec 2026 to the Decisions list of the page
+"2026-12-17 Replenishment - agenda proposal" (item 4, marked as added later).
 
 Decision point 2 said that the database requires a Waitlisted entry to have no place. V4 does not
 add that check. Reason: release v0.1.0 does not know the new columns, and the rollback rehearsal
