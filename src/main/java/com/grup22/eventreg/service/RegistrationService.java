@@ -7,6 +7,8 @@ import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
+import com.grup22.eventreg.domain.StateChange;
+import com.grup22.eventreg.domain.StateChangeRepository;
 import com.grup22.eventreg.error.DomainException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,13 +33,16 @@ public class RegistrationService {
     private final EventService eventService;
     private final EventRepository events;
     private final RegistrationRepository registrations;
+    private final StateChangeRepository stateChanges;
     private final Clock clock;
 
     public RegistrationService(EventService eventService, EventRepository events,
-                               RegistrationRepository registrations, Clock clock) {
+                               RegistrationRepository registrations, StateChangeRepository stateChanges,
+                               Clock clock) {
         this.eventService = eventService;
         this.events = events;
         this.registrations = registrations;
+        this.stateChanges = stateChanges;
         this.clock = clock;
     }
 
@@ -60,8 +65,8 @@ public class RegistrationService {
                 eventId, RegistrationStatus.REGISTERED, PlaceType.MAIN);
         if (inMainPlaces < event.getCapacity()) {
             // Decision table R1: a free main place is taken as a main place.
-            return registrations.save(new Registration(eventId, studentId,
-                    RegistrationStatus.REGISTERED, PlaceType.MAIN, now));
+            return recordNewEntry(registrations.save(new Registration(eventId, studentId,
+                    RegistrationStatus.REGISTERED, PlaceType.MAIN, now)), studentId);
         }
         // Decision table R3 (SR-17): after the extra places are opened, a free extra place is taken.
         // ADR-005 point 3: never more Registered entries in extra places than the extra quota.
@@ -69,14 +74,24 @@ public class RegistrationService {
             long inExtraPlaces = registrations.countByEventIdAndStatusAndPlace(
                     eventId, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
             if (inExtraPlaces < event.getExtraCapacity()) {
-                return registrations.save(new Registration(eventId, studentId,
-                        RegistrationStatus.REGISTERED, PlaceType.EXTRA, now));
+                return recordNewEntry(registrations.save(new Registration(eventId, studentId,
+                        RegistrationStatus.REGISTERED, PlaceType.EXTRA, now)), studentId);
             }
         }
         // SR-6: a request for a full event is waitlisted. R4: an unmarked student does not take an extra
         // place while the extra places are not opened; R5: no extra place is free.
-        return registrations.save(new Registration(eventId, studentId,
-                RegistrationStatus.WAITLISTED, null, now));
+        return recordNewEntry(registrations.save(new Registration(eventId, studentId,
+                RegistrationStatus.WAITLISTED, null, now)), studentId);
+    }
+
+    /**
+     * SR-13 (EVR-38): a new entry gets one record, no previous state, in the same transaction. The actor
+     * is the student of the request until EVR-36 takes it from the login. Rejected requests throw before
+     * this point, so they record nothing.
+     */
+    private Registration recordNewEntry(Registration entry, String actorId) {
+        recordChange(entry, null, entry.getRequestedAt(), actorId, null);
+        return entry;
     }
 
     /**
@@ -85,17 +100,26 @@ public class RegistrationService {
      * event are handled one after another and cannot promote more entries than places were freed.
      */
     public Registration cancel(UUID registrationId, Actor actor) {
+        // ADR-002 Decision point 4, as for a registration: the request is "received" before it waits
+        // for the lock (SR-9; Requirements Lead on EVR-43, 20 Dec).
+        Instant receivedAt = Instant.now(clock);
         UUID eventId = registrations.findEventIdById(registrationId)
                 .orElseThrow(() -> registrationNotFound(registrationId));
         Event event = events.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new DomainException("NOT_FOUND", "Event not found: " + eventId));
         Registration registration = findRegistration(registrationId);
         // Order decided by the SR-9 owner (14 Dec): SR-7 (who) -> SR-11 (state) -> SR-9 (time).
-        checkCancelAuthority(registration, event, actor);
+        checkCancelAuthority(registration, actor);
         registration.checkCanChangeTo(RegistrationStatus.CANCELLED);
-        checkCancellationTimeLimit(registration, event, actor);
-        boolean freesAPlace = registration.getStatus() == RegistrationStatus.REGISTERED;
+        checkCancellationTimeLimit(registration, event, actor, receivedAt);
+        RegistrationStatus previous = registration.getStatus();
+        boolean freesAPlace = previous == RegistrationStatus.REGISTERED;
         registration.cancel();
+        // SR-13 (EVR-38), ADR-002 decision point 5: the change is recorded at the time it is made,
+        // after the lock; receivedAt (SR-9) is read before the lock, so the two can differ.
+        Instant changedAt = Instant.now(clock);
+        // SR-13 (EVR-38): the caller is the actor of the cancellation; the cause is empty.
+        recordChange(registration, previous, changedAt, actor.id(), null);
         // SR-8: a cancelled Registered entry frees a place for the earliest Waitlisted entry.
         // A cancelled Waitlisted entry frees no place: nobody is promoted.
         if (freesAPlace) {
@@ -104,7 +128,12 @@ public class RegistrationService {
             PlaceType freedPlace = registration.getPlace();
             registrations.findEarliestWaitlisted(eventId)
                     .filter(next -> canTakeFreedPlace(next, freedPlace, event))
-                    .ifPresent(next -> next.promote(freedPlace));
+                    .ifPresent(next -> {
+                        RegistrationStatus waiting = next.getStatus();
+                        next.promote(freedPlace);
+                        // SR-13, A22: the system promotes; the cause names the cancellation and its actor.
+                        recordChange(next, waiting, changedAt, StateChange.SYSTEM, "CANCELLATION by " + actor.id());
+                    });
         }
         return registration;
     }
@@ -117,6 +146,15 @@ public class RegistrationService {
      */
     private static boolean canTakeFreedPlace(Registration next, PlaceType freedPlace, Event event) {
         return freedPlace == PlaceType.MAIN || next.isRoleHolder() || event.isExtraPlacesOpened();
+    }
+
+    /**
+     * SR-13 (EVR-38): one record per change of an entry's state, saved in the same transaction as the
+     * change; previous is null for a new entry. The new state is read from the entry after the change.
+     */
+    private void recordChange(Registration entry, RegistrationStatus previous, Instant changedAt,
+                              String actorId, String cause) {
+        stateChanges.save(new StateChange(entry.getId(), previous, entry.getStatus(), changedAt, actorId, cause));
     }
 
     /**
@@ -140,7 +178,12 @@ public class RegistrationService {
         Registration registration = findRegistration(registrationId);
         registration.markAsRoleHolder();
         if (registration.getStatus() == RegistrationStatus.WAITLISTED && hasFreeExtraPlace(event)) {
+            RegistrationStatus waiting = registration.getStatus();
             registration.promote(PlaceType.EXTRA);
+            // SR-13, A22: the system promotes; the cause names the marking and its Organizer. The time is
+            // read after the event lock (ADR-002 decision point 5).
+            recordChange(registration, waiting, Instant.now(clock), StateChange.SYSTEM,
+                    "ROLE_HOLDER_MARKED by " + actor.id());
         }
         return registration;
     }
@@ -161,14 +204,13 @@ public class RegistrationService {
         return new DomainException("NOT_FOUND", "Registration not found: " + registrationId);
     }
 
-    /** SR-7: only the owning student or an organizer of the event can cancel a registration. */
-    private void checkCancelAuthority(Registration registration, Event event, Actor actor) {
+    /** SR-7 as changed by CR-2 (EVR-48): only the owning student or an Organizer (any Organizer, not only the event's) can cancel a registration. */
+    private void checkCancelAuthority(Registration registration, Actor actor) {
         boolean owner = actor.id().equals(registration.getStudentId());
-        boolean organizerOfEvent = actor.role() == Actor.Role.ORGANIZER
-                && actor.id().equals(event.getOrganizerId());
-        if (!owner && !organizerOfEvent) {
+        boolean organizer = actor.role() == Actor.Role.ORGANIZER;
+        if (!owner && !organizer) {
             throw new DomainException("FORBIDDEN",
-                    "Only the owning student or an organizer of the event can cancel registration "
+                    "Only the owning student or an Organizer can cancel registration "
                             + registration.getId());
         }
     }
@@ -177,16 +219,17 @@ public class RegistrationService {
      * SR-9: a cancellation received after its limit is rejected; a request at exactly the limit is
      * accepted. A Student can cancel a Registered entry until 3 hours before the start (CL-1). For an
      * Organizer (A20) and for a Waitlisted entry (A23) the limit is the event start (CR-3, client,
-     * 17 Dec). Interim until the client answers: A25 (an Organizer cannot cancel after the start) and
+     * 17 Dec). Confirmed by the client on 18 Dec: A25 (an Organizer cannot cancel after the start) and
      * A26 (a Student can cancel a Waitlisted entry in the last 3 hours).
+     * {@code receivedAt} is the instant the request was received, read before the event lock (EVR-48).
      */
-    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor) {
+    private void checkCancellationTimeLimit(Registration registration, Event event, Actor actor, Instant receivedAt) {
         boolean untilTheStart = actor.role() == Actor.Role.ORGANIZER
                 || registration.getStatus() == RegistrationStatus.WAITLISTED;
         Instant limit = untilTheStart
                 ? event.getStartTime()
                 : event.getStartTime().minus(CANCELLATION_LIMIT_BEFORE_START);
-        if (Instant.now(clock).isAfter(limit)) {
+        if (receivedAt.isAfter(limit)) {
             throw new DomainException("CANCELLATION_CLOSED",
                     "Cancellation is closed for event " + event.getId()
                             + ": cancellations were accepted until " + limit + " (UTC)");
@@ -199,8 +242,10 @@ public class RegistrationService {
      * role is checked by the role table (SR-15). Order of checks: result value, SR-11 (state), SR-10 (time).
      * ADR-002 decision point 1: only the event id is read before the event lock, so the entry is loaded
      * after the lock and two markings of the same entry cannot both see it as Registered.
+     * SR-13 (EVR-38): the Organizer who marks is the actor of the state-change record; the cause is empty.
+     * SR-11 lets only a Registered entry reach ATTENDED or NO_SHOW, so the previous state is REGISTERED.
      */
-    public Registration markAttendance(UUID registrationId, RegistrationStatus result) {
+    public Registration markAttendance(UUID registrationId, RegistrationStatus result, Actor actor) {
         if (result != RegistrationStatus.ATTENDED && result != RegistrationStatus.NO_SHOW) {
             throw new DomainException("VALIDATION_ERROR",
                     "Attendance result must be ATTENDED or NO_SHOW, not " + result);
@@ -218,6 +263,7 @@ public class RegistrationService {
                     "Attendance for event " + eventId + " can only be marked between its start and its end");
         }
         registration.markAttendance(result);
+        recordChange(registration, RegistrationStatus.REGISTERED, now, actor.id(), null);
         return registration;
     }
 

@@ -116,7 +116,7 @@ class CancelByPlaceTypeIT {
     void freedExtraPlaceGoesToTheFirstWaitingEntryAfterTheOpening() {
         UUID first = registerAt("S-0101", 1);
         UUID second = registerAt("S-0102", 2);
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
         assertStored(first, RegistrationStatus.WAITLISTED, null);
 
         cancel(inExtraPlace);

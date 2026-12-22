@@ -1,5 +1,6 @@
 package com.grup22.eventreg;
 
+import com.grup22.eventreg.domain.Actor;
 import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
@@ -33,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class FillExtraPlacesOnOpeningIT {
 
+    private static final Actor ORGANIZER = new Actor("ORG-01", Actor.Role.ORGANIZER);
     private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
     private static final int CAPACITY = 2;
     private static final int EXTRA_CAPACITY = 2;
@@ -69,7 +71,7 @@ class FillExtraPlacesOnOpeningIT {
         UUID first = registerAt(eventId, "S-0102", 1);
         UUID second = registerAt(eventId, "S-0103", 2);
 
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         assertStored(first, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
         assertStored(second, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
@@ -83,7 +85,7 @@ class FillExtraPlacesOnOpeningIT {
     void extraPlaceLeftAfterTheWaitingListIsEmptyGoesToALaterRequest() {
         UUID waiting = registerAt(eventId, "S-0101", 1);
 
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         assertStored(waiting, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
         assertCounts(eventId, CAPACITY, 1, 0);
@@ -100,7 +102,7 @@ class FillExtraPlacesOnOpeningIT {
         UUID first = registerAt(eventId, "S-0101", 1);
         UUID second = registerAt(eventId, "S-0102", 2);
 
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
         UUID later = registerAt(eventId, "S-0103", 3);
 
         assertStored(first, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
@@ -120,7 +122,7 @@ class FillExtraPlacesOnOpeningIT {
         UUID first = registerAt(eventId, "S-0101", 1);
         UUID second = registerAt(eventId, "S-0102", 2);
 
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         assertStored(inExtraPlace, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
         assertStored(first, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
@@ -132,7 +134,7 @@ class FillExtraPlacesOnOpeningIT {
 
     @Test
     void openingWithoutWaitingEntriesLeavesTheExtraPlacesFree() {
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         assertCounts(eventId, CAPACITY, 0, 0);
     }
@@ -143,7 +145,7 @@ class FillExtraPlacesOnOpeningIT {
         UUID otherEvent = newEventWithFullMainPlaces("Poetry evening");
         UUID waitingElsewhere = registerAt(otherEvent, "S-0101", 1);
 
-        eventService.openExtraPlaces(eventId);
+        eventService.openExtraPlaces(eventId, ORGANIZER);
 
         assertStored(waitingElsewhere, RegistrationStatus.WAITLISTED, null);
         assertCounts(otherEvent, CAPACITY, 0, 1);
