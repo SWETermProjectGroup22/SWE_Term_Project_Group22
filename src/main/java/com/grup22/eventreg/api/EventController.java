@@ -37,11 +37,12 @@ public class EventController {
      * Required fields match the NOT NULL columns of the event table (SR-14: rejected before any change).
      * extraCapacity is required and has no default (EVR-27 AC4, client 13 Dec): a missing value is a
      * VALIDATION_ERROR, a negative one EXTRA_CAPACITY_INVALID (checked in EventService).
+     * The organizer is not a field: it is the logged-in user (EVR-36, ADR-003 decision point 2).
      */
     public record CreateEventRequest(@NotBlank String title, @NotNull Integer capacity,
                                      @NotNull Integer extraCapacity,
                                      @NotNull Instant registrationDeadline, @NotNull Instant startTime,
-                                     @NotNull Instant endTime, @NotBlank String organizerId) {
+                                     @NotNull Instant endTime) {
     }
 
     public record EventResponse(UUID id, String title, int capacity, int extraCapacity,
@@ -56,10 +57,11 @@ public class EventController {
     }
 
     @PostMapping
-    public ResponseEntity<EventResponse> create(@Valid @RequestBody CreateEventRequest request) {
+    public ResponseEntity<EventResponse> create(@Valid @RequestBody CreateEventRequest request,
+                                                Authentication authentication) {
         Event event = eventService.createEvent(request.title(), request.capacity(), request.extraCapacity(),
                 request.registrationDeadline(), request.startTime(), request.endTime(),
-                request.organizerId());
+                CurrentActor.from(authentication).id());
         return ResponseEntity.created(URI.create("/api/events/" + event.getId()))
                 .body(EventResponse.from(event));
     }

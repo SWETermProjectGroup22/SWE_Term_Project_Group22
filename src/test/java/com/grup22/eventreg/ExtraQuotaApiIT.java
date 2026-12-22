@@ -38,8 +38,7 @@ class ExtraQuotaApiIT {
     private static final String EVENT_WITH_EXTRA_QUOTA_2 = """
             {"title": "Board game night", "capacity": 10, "extraCapacity": 2,
              "registrationDeadline": "2026-12-20T18:00:00Z",
-             "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z",
-             "organizerId": "ORG-01"}
+             "startTime": "2026-12-21T18:00:00Z", "endTime": "2026-12-21T21:00:00Z"}
             """;
 
     @Autowired MockMvc mvc;
