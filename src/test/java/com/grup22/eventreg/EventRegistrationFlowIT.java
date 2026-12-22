@@ -213,6 +213,72 @@ class EventRegistrationFlowIT {
         assertThat(registrations.waitingListPosition(UUID.fromString(fifth))).isEqualTo(2);
     }
 
+    // --- SR-18: order of the whole list and unknown event ------------------------------------
+
+    /**
+     * SR-18 (v1.40, CR-1): entries that are not Waitlisted come first in request-time order, then the
+     * Waitlisted entries in waiting-list order. The list is not filtered here, so the test also shows
+     * that a role-holder promoted from the waiting list is listed with the other non-Waitlisted entries,
+     * before an unmarked entry that was requested earlier and is still waiting. In request-time order
+     * alone, S-0003 would come before S-0004.
+     */
+    @Test
+    void entriesThatAreNotWaitlistedComeFirstAndThePromotedRoleHolderIsListedBeforeAnEarlierWaitingEntry()
+            throws Exception {
+        String first = register("S-0001");
+        String second = register("S-0002");
+        clock.advance(Duration.ofMinutes(1));
+        String unmarkedEarlier = idOf(requestRegistration("S-0003").andExpect(jsonPath("$.status").value("WAITLISTED")));
+        clock.advance(Duration.ofMinutes(1));
+        String markedLater = idOf(requestRegistration("S-0004").andExpect(jsonPath("$.status").value("WAITLISTED")));
+        mvc.perform(post("/api/registrations/" + markedLater + "/role-holder").with(asOrganizer())) // SR-16
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("WAITLISTED"));
+
+        cancel(first, "S-0001"); // SR-8 promotes the role-holder S-0004, not S-0003
+
+        list()
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].id").value(first))
+                .andExpect(jsonPath("$[0].status").value("CANCELLED"))
+                .andExpect(jsonPath("$[1].id").value(second))
+                .andExpect(jsonPath("$[1].status").value("REGISTERED"))
+                .andExpect(jsonPath("$[2].id").value(markedLater))
+                .andExpect(jsonPath("$[2].status").value("REGISTERED"))
+                .andExpect(jsonPath("$[2].requestedAt").value("2026-12-10T09:02:00Z"))
+                .andExpect(jsonPath("$[2].position").doesNotExist())
+                .andExpect(jsonPath("$[3].id").value(unmarkedEarlier))
+                .andExpect(jsonPath("$[3].status").value("WAITLISTED"))
+                .andExpect(jsonPath("$[3].requestedAt").value("2026-12-10T09:01:00Z"))
+                .andExpect(jsonPath("$[3].position").value(1));
+
+        // Stored state agrees with the list: two places taken, one entry still waiting.
+        UUID id = UUID.fromString(eventId);
+        assertThat(registrations.countByEventIdAndStatus(id, RegistrationStatus.REGISTERED)).isEqualTo(2);
+        assertThat(registrations.countByEventIdAndStatus(id, RegistrationStatus.WAITLISTED)).isEqualTo(1);
+        assertThat(registrations.findById(UUID.fromString(unmarkedEarlier)).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.WAITLISTED);
+    }
+
+    /** SR-18 with SR-14: the list of an unknown event is rejected with NOT_FOUND and changes nothing. */
+    @Test
+    void listOfAnUnknownEventIsNotFoundAndChangesNothing() throws Exception {
+        register("S-0001");
+        long registrationsBefore = registrations.count();
+        long eventsBefore = events.count();
+
+        mvc.perform(get("/api/events/" + UUID.randomUUID() + "/registrations").with(asOrganizer()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        assertThat(registrations.count()).isEqualTo(registrationsBefore);
+        assertThat(events.count()).isEqualTo(eventsBefore);
+        list().andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].studentId").value("S-0001"))
+                .andExpect(jsonPath("$[0].status").value("REGISTERED"));
+    }
+
     // --- API calls ----------------------------------------------------------------------------
 
     private String register(String studentId) throws Exception {
