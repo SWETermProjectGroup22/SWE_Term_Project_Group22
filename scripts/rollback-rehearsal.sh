@@ -103,12 +103,24 @@ create_event() { # CAPACITY EXTRA
 }
 register() { api 201 POST "/api/events/$1/registrations" "$2"; body_id; } # EVENT USER
 
+# The old release also has to write to the newer schema: a waitlisted entry and a cancellation. It still takes
+# the student from the body and the caller of a cancellation from the query (before EVR-36), and it promotes nobody.
+write_with_old_release() {
+  api 201 POST "/api/events/$first_event/registrations" S-0001 '{"studentId": "S-0101"}'
+  old_entry=$(body_id)
+  api 200 POST "/api/registrations/$in_main_place/cancel?actorId=S-0002&role=STUDENT" S-0002
+  local found
+  found=$(sql "SELECT string_agg(status, ' ' ORDER BY request_seq) FROM registration WHERE id IN ('$old_entry', '$in_main_place')")
+  [ "$found" = "CANCELLED WAITLISTED" ] || fail "the old release stored: $found"
+  say "PASS the old release stored a waitlisted entry and a cancellation"
+}
+
 # Data that uses what the new release added: extra places, a role-holder, a promotion, opened extra places.
 create_data() {
   local first cancelled holder second
   first=$(create_event 2 1)
   cancelled=$(register "$first" S-0001)
-  register "$first" S-0002 >/dev/null
+  in_main_place=$(register "$first" S-0002)
   holder=$(register "$first" S-0003)
   register "$first" ORG-01 >/dev/null
   register "$first" ORG-02 >/dev/null
@@ -146,8 +158,7 @@ same_data "$work/before-rollback" "$work/after-rollback" "rollback"
 api 200 GET "/api/events/$first_event/registrations" ORG-01
 [ "$(grep -o '"studentId"' "$work/body" | wc -l)" -eq 5 ] || fail "the old release does not list the 5 entries"
 smoke "$OLD_IMAGE"
-old_entry="$(sql "SELECT id FROM registration ORDER BY request_seq DESC LIMIT 1")"
-old_event="$(sql "SELECT event_id FROM registration WHERE id = '$old_entry'")"
+write_with_old_release
 snapshot > "$work/before-return"
 if cmp -s "$work/after-rollback" "$work/before-return"; then fail "the old release stored nothing"; fi
 
@@ -155,14 +166,14 @@ echo "== 3. Return to the new release"
 switch_to "$NEW_IMAGE"
 snapshot > "$work/after-return"
 same_data "$work/before-return" "$work/after-return" "return"
-api 200 GET "/api/events/$old_event/registrations" ORG-01
+api 200 GET "/api/events/$first_event/registrations" ORG-01
 grep -q "\"id\":\"$old_entry\"" "$work/body" || fail "the entry made by the old release is missing"
-say "PASS the entry made by the old release is still listed"
+say "PASS the waitlisted entry made by the old release is still listed"
 smoke "$NEW_IMAGE"
 
 {
   echo
-  echo "Stored data before the rollback and after the return (the old release's smoke test adds one event and one entry):"
+  echo "Stored data before the rollback and after the return (the old release adds one event and two entries and cancels one entry):"
   echo '```'
   cat "$work/before-rollback"
   echo "---"
