@@ -1,6 +1,6 @@
 # ADR-001: Kanban as the primary method
 
-**Status:** Accepted (decided at team meeting 1 on 5 Nov 2026, recorded on 6 Dec 2026; method reported to the instructor on 9 Dec 2026 (Teams message, EVR-5), who replied "OK")
+**Status:** Accepted (decided at team meeting 1 on 5 Nov 2026, recorded on 6 Dec 2026; method reported to the instructor on 9 Dec 2026 (Teams message, EVR-5), who replied "OK"). Revision 2 accepted on 22 Dec 2026.
 
 ## Context
 
@@ -66,7 +66,7 @@ filling a freed extra place (EVR-30, PR #54) and the API acceptance test for rol
 | Milestone | Revision 1 | Revision 2 |
 |---|---|---|
 | Code freeze | 22 Dec 2026 | 26 Dec 2026, 18:00 |
-| Release `v1.0.0` | 22 Dec 2026 | after the freeze, from a green `main` |
+| Release `v1.0.0` | 22 Dec 2026 | 26 Dec 2026, after the freeze, from a green `main` |
 | All work done, including the final report | 27 Dec 2026 | 27 Dec 2026 |
 | Buffer | 28–31 Dec 2026 | 28–31 Dec 2026 |
 | Submission | 1 Jan 2027, 23:59 | 1 Jan 2027, 23:59 |
@@ -78,8 +78,10 @@ the card.
 **Consequences:**
 
 - Less time remains between the release and the end of the work (27 Dec).
-- Rollback rehearsal, independent setup and the usability session may run on a `main` build
-  before `v1.0.0`; the commit SHA is recorded.
+- Independent setup and the usability session may run on a `main` build before `v1.0.0`; the
+  commit SHA is recorded.
+- The rollback rehearsal before `v1.0.0` runs from a pre-release tag `v0.9.0`, set on `main`, back
+  to `v0.1.0`, the previous release tag (NFR-5). It is repeated briefly on `v1.0.0`.
 - The date of the client acceptance, and the build it runs on, are to be confirmed with the client.
 - Checkpoint 4 stays on 22 Dec and reports the open items.
 - The rule for critical defects after the freeze (Revision 1) does not change.
