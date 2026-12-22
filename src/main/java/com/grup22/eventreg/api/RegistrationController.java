@@ -65,8 +65,9 @@ public class RegistrationController {
                                                          @Valid @RequestBody RegisterRequest request) {
         Registration registration = registrationService.register(eventId, request.studentId());
         // EVR-53 (AC1): logged after the service returned, i.e. after its transaction committed.
-        log.info("register event={} student={} result={}",
-                eventId, registration.getStudentId(), registration.getStatus());
+        // The registration id traces the line to the entry; the student id is personal data and is not logged.
+        log.info("register registration={} event={} result={}",
+                registration.getId(), eventId, registration.getStatus());
         return ResponseEntity.created(URI.create("/api/registrations/" + registration.getId()))
                 .body(toResponse(registration));
     }
@@ -92,8 +93,9 @@ public class RegistrationController {
                                        @RequestParam Actor.Role role) {
         Registration registration = registrationService.cancel(registrationId, new Actor(actorId, role));
         // EVR-53 (AC1): logged after the service returned, i.e. after its transaction committed.
-        log.info("cancel registration={} event={} actor={} result={}",
-                registrationId, registration.getEventId(), actorId, registration.getStatus());
+        // The actor is not logged (personal data); the state-change record holds it (SR-13).
+        log.info("cancel registration={} event={} result={}",
+                registrationId, registration.getEventId(), registration.getStatus());
         return toResponse(registration);
     }
 

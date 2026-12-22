@@ -36,13 +36,14 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
-     * EVR-53 (AC1): a rejected request leaves one WARN line with method, path and error code, so a
-     * problem on a deploy can be traced. The path holds the event or registration id; the request
-     * body, the query string and the headers (Authorization) are not logged.
+     * EVR-53 (AC1): a rejected request leaves one line with method, path and error code, so a
+     * problem on a deploy can be traced. INFO, not WARN: a rejection by a business rule is expected
+     * behaviour. The path holds the event or registration id; the request body, the query string
+     * and the headers (Authorization) are not logged.
      */
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ErrorResponse> handle(DomainException e, HttpServletRequest request) {
-        log.warn("rejected {} {} code={}", request.getMethod(), request.getRequestURI(), e.getCode());
+        logRejected(request, e.getCode());
         HttpStatus status;
         if ("NOT_FOUND".equals(e.getCode())) {
             status = HttpStatus.NOT_FOUND;
@@ -56,6 +57,10 @@ public class GlobalExceptionHandler {
         return error(status, e.getCode(), e.getMessage());
     }
 
+    private static void logRejected(HttpServletRequest request, String code) {
+        log.info("rejected {} {} code={}", request.getMethod(), request.getRequestURI(), code);
+    }
+
     /** Unique constraint of V3 on (event_id, student_id): one entry per student and event (SR-3, A5). */
     static final String EVENT_STUDENT_CONSTRAINT = "uq_registration_event_student";
 
@@ -65,8 +70,9 @@ public class GlobalExceptionHandler {
      * and are rethrown.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> handle(DataIntegrityViolationException e) {
+    public ResponseEntity<ErrorResponse> handle(DataIntegrityViolationException e, HttpServletRequest request) {
         if (violatedConstraint(e).equalsIgnoreCase(EVENT_STUDENT_CONSTRAINT)) {
+            logRejected(request, "DUPLICATE_REGISTRATION");
             return error(HttpStatus.CONFLICT, "DUPLICATE_REGISTRATION",
                     "Student already has an entry for this event");
         }
