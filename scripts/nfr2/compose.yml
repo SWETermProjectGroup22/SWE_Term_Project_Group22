@@ -1,0 +1,15 @@
+# Stack of run.sh (NFR-2 measurement, EVR-45). Its own project, so it does not touch your local database.
+name: eventreg-nfr2
+services:
+  db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: eventreg, POSTGRES_USER: eventreg, POSTGRES_PASSWORD: eventreg}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U eventreg -d eventreg"], interval: 1s, timeout: 3s, retries: 60}
+  app:
+    image: ${NFR2_IMAGE}
+    environment: {DB_URL: "jdbc:postgresql://db:5432/eventreg", DB_USER: eventreg, DB_PASSWORD: eventreg}
+    depends_on: {db: {condition: service_healthy}}
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    volumes: ["./load.js:/load.js:ro"]

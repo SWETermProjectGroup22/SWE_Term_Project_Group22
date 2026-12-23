@@ -1,0 +1,7 @@
+commit fef9558, image sha256:39b87aed41751e75e048fe5454189e8de7dcfbdd6b87ddc50a402038f55b91ce
+2026-12-23 20:20:58 UTC
+Docker 29.10.1
+Docker VM: 20 CPUs, 8190595072 bytes
+k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/amd64)
+Laptop: Intel Core i7-13700H (14 cores, 20 threads), 16 GB, Windows 11, on mains power, power plan Balanced
+Application ERROR log lines: 0 in each of the 9 runs
