@@ -5,6 +5,8 @@ import com.grup22.eventreg.domain.PlaceType;
 import com.grup22.eventreg.domain.Registration;
 import com.grup22.eventreg.domain.RegistrationRepository;
 import com.grup22.eventreg.domain.RegistrationStatus;
+import com.grup22.eventreg.domain.StateChange;
+import com.grup22.eventreg.domain.StateChangeRepository;
 import com.grup22.eventreg.service.EventService;
 import com.grup22.eventreg.service.RegistrationService;
 import jakarta.persistence.EntityManager;
@@ -17,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * Every event starts with one main place and one extra place, both taken: the extra place by a marked
  * role-holder (SR-16, R2), so the extra places do not have to be opened for it.
+ *
+ * EVR-78: C3, C4 and C5 also check the state-change records of the promotion (SR-13, A22).
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
@@ -40,6 +45,7 @@ class CancelByPlaceTypeIT {
     @Autowired EventService eventService;
     @Autowired RegistrationService registrationService;
     @Autowired RegistrationRepository registrations;
+    @Autowired StateChangeRepository stateChanges;
     @Autowired TestClock clock;
     @Autowired EntityManager entityManager;
 
@@ -78,6 +84,7 @@ class CancelByPlaceTypeIT {
         assertStored(waiting, RegistrationStatus.WAITLISTED, null);
         assertThat(registrations.waitingListPosition(waiting)).isEqualTo(1);
         assertCounts(1, 0, 1);
+        assertThat(promotionsOf(waiting)).isEmpty();
     }
 
     /** C5, then R2: the place that stayed free is still there for an entry that is marked afterwards. */
@@ -109,6 +116,8 @@ class CancelByPlaceTypeIT {
         assertStored(roleHolder, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
         assertStored(unmarked, RegistrationStatus.WAITLISTED, null);
         assertCounts(1, 1, 1);
+        assertPromotedByTheCancellation(roleHolder);
+        assertThat(promotionsOf(unmarked)).isEmpty();
     }
 
     /** C4: after the opening, the first waiting entry gets the freed extra place, also when it is unmarked. */
@@ -124,6 +133,8 @@ class CancelByPlaceTypeIT {
         assertStored(first, RegistrationStatus.REGISTERED, PlaceType.EXTRA);
         assertStored(second, RegistrationStatus.WAITLISTED, null);
         assertCounts(1, 1, 1);
+        assertPromotedByTheCancellation(first);
+        assertThat(promotionsOf(second)).isEmpty();
     }
 
     /** C2: a freed main place goes to an unmarked entry, although the extra places are not opened. */
@@ -166,6 +177,22 @@ class CancelByPlaceTypeIT {
         Registration entry = registrations.findById(registrationId).orElseThrow();
         assertThat(entry.getStatus()).isEqualTo(status);
         assertThat(entry.getPlace()).isEqualTo(place);
+    }
+
+    /** SR-13, A22: one promotion record, made by the system, with the cancellation and its actor as the cause. */
+    private void assertPromotedByTheCancellation(UUID registrationId) {
+        assertThat(promotionsOf(registrationId)).singleElement().satisfies(record -> {
+            assertThat(record.getActorId()).isEqualTo(StateChange.SYSTEM);
+            assertThat(record.getCause()).isEqualTo("CANCELLATION by ORG-01");
+        });
+    }
+
+    /** The records of a change from Waitlisted to Registered (the first record of an entry has no previous state). */
+    private List<StateChange> promotionsOf(UUID registrationId) {
+        return stateChanges.findByRegistrationId(registrationId).stream()
+                .filter(record -> record.getPreviousStatus() == RegistrationStatus.WAITLISTED
+                        && record.getNewStatus() == RegistrationStatus.REGISTERED)
+                .toList();
     }
 
     private void assertCounts(long main, long extra, long waitlisted) {

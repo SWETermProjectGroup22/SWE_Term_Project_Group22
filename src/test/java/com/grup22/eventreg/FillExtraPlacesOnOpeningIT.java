@@ -26,8 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * filled from the waiting list in SR-6 order.
  * Source: client meeting #2 (13 Dec, G6); SR-17 in the acceptance criteria of EVR-30.
  *
- * Not in this cycle: role-holders first on the waiting list (EVR-29), the state-change records of
- * these promotions (SR-13, after EVR-38) and C3-C5.
+ * Tested in other classes: role-holders first on the waiting list (RoleHolderWaitingOrderIT), the
+ * state-change records of these promotions (SR-13, StateChangeOnOpeningIT) and C3-C5 (CancelByPlaceTypeIT).
  */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
