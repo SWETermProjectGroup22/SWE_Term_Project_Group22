@@ -115,6 +115,11 @@ that read an old version fails at commit and is retried.
    cancellation and its promotion is read **after** the lock, so these records follow the order in
    which the changes were made. Proposed by the Domain Lead, approved by the Requirements Lead
    (Egehan).
+6. **Reads that need one snapshot (SR-12), added 24 Dec.** Reads that combine the event row with
+   counts of its entries (the organizer summary, SR-12) run in one read-only REPEATABLE READ
+   transaction, so both come from the same snapshot (review of PR #40, point 4; EVR-64). Not covered
+   by a test: `EventSummaryIT` runs inside one test transaction, which `summarize` joins, so
+   REPEATABLE READ is not applied there. Agreed with the Domain Lead (Melisa) on 21 Dec.
 
 Reason: A keeps every rule in one place (the service), which the team already tests with TDD,
 and it protects SR-4, SR-6 and SR-8 with one mechanism. B alone cannot cover promotion, and C adds
@@ -146,6 +151,8 @@ the rule that matters most if a code path forgets the lock.
 - Decision point 5 is implemented on `main`: `cancel` reads the time for the SR-9 limit before the
   lock (EVR-48, PR #55, merged 22 Dec, a28105a) and the time of the SR-13 records after the lock
   (EVR-38, PR #46). `CancellationLockTimeLimitIT` checks both times.
+- Decision point 6 is implemented on `main`: `EventSummaryService.summarize` (EVR-64, PR #59, merged
+  21 Dec, 463d0a4). It takes no lock, so it does not wait for `register` or `cancel`.
 - CR-1 (role-holder priority) changes *which* Waitlisted entry is promoted, not *how* it is
   protected; it uses the same lock. The two CR-1 operations that move entries into extra places,
   marking a role-holder (SR-16) and opening the extra places (SR-17), also lock the event row
