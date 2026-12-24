@@ -44,9 +44,12 @@ jobs:
       - name: Build, unit tests and integration tests
         run: ./mvnw -B verify
 
-      # Readable HTML pages from the surefire/failsafe XML; runs on a red build too
+      # Readable HTML pages from the surefire/failsafe XML; runs on a red build too.
+      # EVR-65: this step also asks Maven Central for a file; an error there (HTTP 429, run 50887485129)
+      # must not turn a green test run red. The tests are decided by the verify step above.
       - name: HTML test reports
         if: always()
+        continue-on-error: true
         run: ./mvnw -B -q surefire-report:report-only surefire-report:failsafe-report-only -DlinkXRef=false
 
       - name: Test and coverage summary
