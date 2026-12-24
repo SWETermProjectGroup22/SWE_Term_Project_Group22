@@ -118,8 +118,8 @@ that read an old version fails at commit and is retried.
 6. **Reads that need one snapshot (SR-12), added 24 Dec.** Reads that combine the event row with
    counts of its entries (the organizer summary, SR-12) run in one read-only REPEATABLE READ
    transaction, so both come from the same snapshot (review of PR #40, point 4; EVR-64). Not covered
-   by a test: the integration tests run inside one test transaction. Agreed with the Domain Lead
-   (Melisa) on 21 Dec.
+   by a test: `EventSummaryIT` runs inside one test transaction, which `summarize` joins, so
+   REPEATABLE READ is not applied there. Agreed with the Domain Lead (Melisa) on 21 Dec.
 
 Reason: A keeps every rule in one place (the service), which the team already tests with TDD,
 and it protects SR-4, SR-6 and SR-8 with one mechanism. B alone cannot cover promotion, and C adds
