@@ -53,7 +53,7 @@ snapshot() {
 }
 
 wait_up() { # START_SECONDS LIMIT
-  until curl -fs "$BASE_URL/actuator/health" | grep -q '"status":"UP"'; do
+  until curl -fs --max-time 5 "$BASE_URL/actuator/health" | grep -q '"status":"UP"'; do
     [ $(( $(date +%s) - $1 )) -lt "$2" ] || fail "health check not UP within $2 s"
     sleep 1
   done
@@ -87,7 +87,7 @@ smoke() { # RELEASE
 
 # api EXPECTED_STATUS METHOD PATH USER [JSON]: the response body is in $work/body
 api() {
-  local args=(-s -o "$work/body" -w '%{http_code}' -X "$2" -u "$4:$DEMO_PASSWORD" -H 'Content-Type: application/json')
+  local args=(-s --max-time 10 -o "$work/body" -w '%{http_code}' -X "$2" -u "$4:$DEMO_PASSWORD" -H 'Content-Type: application/json')
   [ -n "${5:-}" ] && args+=(-d "$5")
   local status
   status=$(cd "$work" && curl "${args[@]}" "$BASE_URL$3")
@@ -173,7 +173,7 @@ smoke "$NEW_IMAGE"
 
 {
   echo
-  echo "Stored data before the rollback and after the return (the old release adds one event and two entries and cancels one entry):"
+  echo "Stored data before the rollback and after the return (the old release adds one event and three entries and cancels one entry):"
   echo '```'
   cat "$work/before-rollback"
   echo "---"

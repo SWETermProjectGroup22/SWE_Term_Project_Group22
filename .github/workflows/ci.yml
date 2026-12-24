@@ -11,9 +11,12 @@ on:
 permissions:
   contents: read
 
+# EVR-55: every job has a time limit, so a hanging container or download fails the job instead of
+# keeping the runner busy until the GitHub default of 6 hours.
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -71,6 +74,8 @@ jobs:
             done
             echo
             echo "## Coverage (JaCoCo, unit + integration tests)"
+            echo "Scope: all application classes, no exclusions (not only the core business rules)."
+            echo
             csv=target/site/jacoco/jacoco.csv
             if [ -f "$csv" ]; then
               awk -F, 'NR > 1 { im += $4; ic += $5; bm += $6; bc += $7; lm += $8; lc += $9 }
@@ -106,6 +111,7 @@ jobs:
   image:
     needs: build-and-test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -125,7 +131,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Tags: sha-<short sha> always; "main" on main; 0.1.0 and 0.1 on tag v0.1.0
+      # Tags: sha-<short sha> always; "main" on main; 0.1.0, 0.1 and latest on tag v0.1.0
       - name: Image tags
         id: meta
         uses: docker/metadata-action@v6
@@ -166,6 +172,7 @@ jobs:
   deploy-test:
     needs: image
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -221,7 +228,7 @@ jobs:
       - name: Wait for the health check (max 120 s)
         run: |
           start=$(cat "$RUNNER_TEMP/deploy-start")
-          until curl -fs http://localhost:8080/actuator/health | grep -q '"status":"UP"'; do
+          until curl -fs --max-time 5 http://localhost:8080/actuator/health | grep -q '"status":"UP"'; do
             if [ $(( $(date +%s) - start )) -ge 120 ]; then
               echo "Health check not UP within 120 s"
               exit 1
@@ -268,6 +275,7 @@ jobs:
   # on main.
   startup-time:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 

@@ -21,7 +21,7 @@ up_log="$(mktemp)"
 trap 'rm -f "$up_log"' EXIT
 compose() { docker compose -p "$PROJECT" -f docker-compose.yml "$@"; }
 
-if curl -fs -o /dev/null "$HEALTH_URL"; then
+if curl -fs --max-time 5 -o /dev/null "$HEALTH_URL"; then
   echo "Something already answers on $HEALTH_URL; stop it first (docker compose down)."
   exit 2
 fi
@@ -54,7 +54,7 @@ for run in $(seq 1 "$RUNS"); do
   fi
   elapsed=""
   while [ $(( $(date +%s) - start )) -le "$LIMIT_SECONDS" ]; do
-    if curl -fs "$HEALTH_URL" 2>/dev/null | grep -q '"status":"UP"'; then
+    if curl -fs --max-time 5 "$HEALTH_URL" 2>/dev/null | grep -q '"status":"UP"'; then
       elapsed=$(( $(date +%s) - start ))
       break
     fi
