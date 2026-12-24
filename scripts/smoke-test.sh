@@ -3,7 +3,7 @@
 #   BASE_URL=http://localhost:8080 DEMO_PASSWORD=... scripts/smoke-test.sh
 # On a deploy the password must not be the public default "demo-password"; for a local run
 # with the default, set ALLOW_DEFAULT_PASSWORD=1.
-# Exit code 0 only if every check passes.
+# Exit code 0 only if every check passes. A request without an answer within 10 s counts as failed (status 000).
 set -uo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -17,7 +17,7 @@ failed=0
 # call METHOD PATH [USER] [JSON] -> prints the HTTP status; the response body is in $body_file
 call() {
   local method="$1" path="$2" user="${3:-}" json="${4:-}"
-  local args=(-s -o "$body_file" -w '%{http_code}' -X "$method" -H 'Content-Type: application/json')
+  local args=(-s --max-time 10 -o "$body_file" -w '%{http_code}' -X "$method" -H 'Content-Type: application/json')
   [ -n "$user" ] && args+=(-u "$user")
   [ -n "$json" ] && args+=(-d "$json")
   curl "${args[@]}" "$BASE_URL$path"
@@ -64,7 +64,7 @@ fi
 
 # The caller comes from the login (EVR-36). The ids in the bodies below are ignored by this version; they
 # stay so that the same script can also check release v0.1.0, which still reads them (rollback, NFR-5).
-event_json="{\"title\": \"Smoke test event\", \"capacity\": 2, \"extraCapacity\": 0, \"registrationDeadline\": \"$deadline\",
+event_json="{\"title\": \"Smoke test event\", \"capacity\": 1, \"extraCapacity\": 0, \"registrationDeadline\": \"$deadline\",
   \"startTime\": \"$start\", \"endTime\": \"$end\", \"organizerId\": \"ORG-01\"}"
 check "organizer creates an event" 201 "$(call POST /api/events "$organizer" "$event_json")"
 event_id="$(sed -n 's/.*"id":"\([^"]*\)".*/\1/p' "$body_file")"
@@ -77,6 +77,12 @@ fi
 check "student registers" 201 \
   "$(call POST "/api/events/$event_id/registrations" "$student" '{"studentId": "S-0001"}')"
 contains "registration status is REGISTERED" '"status":"REGISTERED"'
+
+# The event has one place, so the second student goes on the waiting list (SR-6, EVR-55)
+check "second student registers for the full event" 201 \
+  "$(call POST "/api/events/$event_id/registrations" "S-0002:$DEMO_PASSWORD" '{"studentId": "S-0002"}')"
+contains "registration status is WAITLISTED" '"status":"WAITLISTED"'
+contains "waiting list position is 1" '"position":1[,}]'
 
 check "student cannot see the registration list (SR-15)" 403 \
   "$(call GET "/api/events/$event_id/registrations" "$student")"

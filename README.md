@@ -99,7 +99,8 @@ applies (EVR-60; used for the NFR-4 session and the demo).
 ```
 
 `./mvnw verify` also writes the coverage report (JaCoCo) to
-`target/site/jacoco/index.html`.
+`target/site/jacoco/index.html`. The figure covers all application classes without exclusions
+(also configuration, controllers and error handling), not only the core business rules.
 
 ## Test deploy
 
@@ -117,7 +118,8 @@ If the image is private, log in first: `docker login ghcr.io` with your GitHub u
 and a token that can read packages.
 
 Check the deploy with the smoke test (health, 401 without login, default password
-rejected, create event, register, 403 and 200 on the registration list):
+rejected, create event, register, waiting list when the event is full, 403 and 200 on the
+registration list):
 
 ```bash
 BASE_URL=http://localhost:8080 DEMO_PASSWORD=<same password> bash scripts/smoke-test.sh
@@ -141,9 +143,9 @@ passed:
    (at most 120 s) and runs `scripts/smoke-test.sh` with the repository secret
    `DEMO_PASSWORD`.
 
-Next to these, **startup-time** measures NFR-3 on its own: on a new runner with only
-Docker and no cached images, `docker compose up --build` must bring the health check
-to UP within 120 s, three times. The times, the runner image and the Docker version
+**startup-time** runs in parallel to these and stops none of them. It measures NFR-3 on a new
+GitHub-hosted runner (ubuntu, 4 CPUs) with only Docker and no cached images:
+`docker compose up --build` must bring the health check to UP within 120 s, three times. The times, the runner image and the Docker version
 are in the job summary; the official result is the run on `main`. The image build
 still starts from nothing in every run; only the Maven download in it is tried up to
 3 times (EVR-66), so one short network error at Maven Central does not fail the job.
@@ -156,8 +158,10 @@ RUNS=1 bash scripts/measure-startup.sh
 ```
 
 Image tags: `sha-<short commit>` for every pushed build, `main` for the latest build
-of `main`, and on tag `v0.1.0` also `0.1.0` and `0.1`. A release is a `v*` tag on
-`main` with release notes.
+of `main`, and on tag `v0.1.0` also `0.1.0`, `0.1` and `latest`. `latest` points to the
+image of the version tag that was pushed last, so it changes with every release; it is
+not the newest build of `main`. For a fixed setup or a rollback, use a full version tag
+such as `0.1.0`. A release is a `v*` tag on `main` with release notes.
 
 ## Working agreements
 
