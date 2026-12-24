@@ -15,7 +15,10 @@
 	<description>Campus event registration with capacity and waiting list (SWE semester project, Group 22)</description>
 	<url/>
 	<licenses>
-		<license/>
+		<license>
+			<name>MIT License</name>
+			<url>https://opensource.org/license/mit</url>
+		</license>
 	</licenses>
 	<developers>
 		<developer/>
