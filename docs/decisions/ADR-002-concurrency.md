@@ -147,6 +147,7 @@ the rule that matters most if a code path forgets the lock.
   revisited. The workload and environment for that measurement (in particular many concurrent
   requests for one event, the case the lock serialises) are agreed with the NFR-2 owner (Gökçe)
   before the measurement, so the revisit rule can actually be checked.
+  Outcome: see Open points, closed 24 Dec.
 - If SR-5 is reworded, it refers to the instant the request is received, as in Decision point 4.
 - Decision point 5 is implemented on `main`: `cancel` reads the time for the SR-9 limit before the
   lock (EVR-48, PR #55, merged 22 Dec, a28105a) and the time of the SR-13 records after the lock
@@ -173,5 +174,17 @@ the rule that matters most if a code path forgets the lock.
   - Every request also pays for the password check (HTTP Basic with BCrypt, SR-15), so a missed
     threshold is not automatically caused by the lock. A control run with 50 clients spread over 10
     events was requested on EVR-45 to separate the two before this ADR is revisited.
+- Closed 24 Dec: NFR-2 was measured with the lock in place (EVR-45, main at fef9558, 23 Dec), and
+  this ADR was revisited because case (b) missed the threshold (p95 < 300 ms).
+  - (a) 10 clients, 10 events: p95 91, 86 and 88 ms; threshold met in 3 of 3 runs.
+  - (b) 50 clients, one event: p95 434, 416 and 449 ms; threshold met in 0 of 3 runs.
+  - Control, 50 clients, 10 events: p95 419 ms (one run). It also misses the threshold with the
+    requests spread over 10 events, so the lock is probably not the main cause. The password check
+    (BCrypt) of every request is the likely one; it was not measured separately.
+  - The medians of (b) are higher than in the control run (271 to 287 ms against 220 ms). This can
+    come from the lock or from the waiting-list work.
+  - Decision (Checkpoint 5, 24 Dec): Option A stays. In every run of (b) the capacity held
+    (50 Registered, 450 Waitlisted) and no request failed. The threshold is not changed; the missed
+    case is a known limitation.
 - Whether `request_seq` or a stored `position` is preferred for SR-6; to be agreed with the SR-6
   owner (EVR-22) so that SR-6 tests do not have to be rewritten.
