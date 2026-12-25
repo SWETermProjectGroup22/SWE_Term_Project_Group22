@@ -173,3 +173,7 @@ such as `0.1.0`. A release is a `v*` tag on `main` with release notes.
 - Requirements, board policies, decisions and meeting records are kept in the
   team's Confluence space (linked from the evidence index).
 - Only synthetic data. Never commit `.env` or real personal data.
+
+## License
+
+The project is released under the [MIT License](LICENSE). The libraries it uses keep their own licenses.
