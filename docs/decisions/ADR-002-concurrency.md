@@ -183,8 +183,11 @@ the rule that matters most if a code path forgets the lock.
     (BCrypt) of every request is the likely one; it was not measured separately.
   - The medians of (b) are higher than in the control run (271 to 287 ms against 220 ms). This can
     come from the lock or from the waiting-list work.
+  - For information, one run each: (b) with 100 clients, p95 982 ms; (c) 50 concurrent cancellations
+    with promotion, p95 517 ms. No request failed; every cancelled place was filled (50 promoted).
   - Decision (Checkpoint 5, 24 Dec): Option A stays. In every run of (b) the capacity held
     (50 Registered, 450 Waitlisted) and no request failed. The threshold is not changed; the missed
     case is a known limitation.
-- Whether `request_seq` or a stored `position` is preferred for SR-6; to be agreed with the SR-6
-  owner (EVR-22) so that SR-6 tests do not have to be rewritten.
+- Closed 13 Dec (Melisa and Yaren, EVR-22): the waiting-list position is computed, not stored.
+  `request_seq` is an identity column that breaks ties of equal `requested_at` (A9). Since CR-1 the
+  order starts with role-holders, then `requested_at`, then `request_seq`.
