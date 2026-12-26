@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.grup22</groupId>
 	<artifactId>campus-event-registration</artifactId>
-	<version>0.9.0</version>
+	<version>1.0.0</version>
 	<name>campus-event-registration</name>
 	<description>Campus event registration with capacity and waiting list (SWE semester project, Group 22)</description>
 	<url/>
