@@ -28,7 +28,9 @@ docker compose up --build        # PostgreSQL + app on http://localhost:8080
 curl http://localhost:8080/actuator/health      # ... "status":"UP"
 ```
 
-Stop with `docker compose down` (add `-v` to delete the database volume as well).
+Stop with `docker compose stop`; `docker compose up -d` starts it again with the same data.
+`docker compose down -v` deletes the containers and the data. After `docker compose down` without `-v` the next start
+also has an empty database, because the database volume has no name.
 On Windows, run the `curl` examples in Git Bash, or use `curl.exe` in PowerShell.
 
 ### Configuration
